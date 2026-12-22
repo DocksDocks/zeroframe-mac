@@ -1,6 +1,7 @@
 # zeroframe-mac
 
 - Before you finish, run `swift format lint --strict -r Sources Tests Package.swift` and `swift test`.
+  Run them on your Mac. Do not add a GitHub Actions workflow.
 - Do not add a delete, a network call, a child process, a dependency, or administrator rights.
   The README promises that zeroframe has none of them.
 - Before you add a catalog item, read the documentation of the owner. If the owner forbids direct
