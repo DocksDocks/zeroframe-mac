@@ -25,6 +25,13 @@ public struct History: Sendable {
     return try JSONDecoder().decode([Batch].self, from: Data(contentsOf: file))
   }
 
+  /// The newest cleanup that `undo` can still put back.
+  public func undoable() throws -> [Move] {
+    try batches().last?.moves.filter {
+      FileManager.default.fileExists(atPath: $0.trashed.path)
+    } ?? []
+  }
+
   func save(_ batches: [Batch]) throws {
     try FileManager.default.createDirectory(
       at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

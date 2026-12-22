@@ -3,13 +3,15 @@ import PackageDescription
 
 let package = Package(
   name: "zeroframe-mac",
-  platforms: [.macOS(.v13)],
+  platforms: [.macOS(.v14)],
   products: [
-    .executable(name: "zeroframe", targets: ["zeroframe"])
+    .executable(name: "zeroframe", targets: ["zeroframe"]),
+    .executable(name: "ZeroframeApp", targets: ["ZeroframeApp"]),
   ],
   targets: [
     .target(name: "ZeroframeKit"),
     .executableTarget(name: "zeroframe", dependencies: ["ZeroframeKit"]),
-    .testTarget(name: "ZeroframeKitTests", dependencies: ["ZeroframeKit"]),
+    .executableTarget(name: "ZeroframeApp", dependencies: ["ZeroframeKit"]),
+    .testTarget(name: "ZeroframeTests", dependencies: ["ZeroframeKit", "ZeroframeApp"]),
   ]
 )

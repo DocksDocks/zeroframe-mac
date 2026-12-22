@@ -1,9 +1,10 @@
 # zeroframe-mac
 
-- Before you finish, run `swift format lint --strict -r Sources Tests Package.swift` and `swift test`.
+- Before you finish, run `swift format lint --strict -r Sources Tests scripts Package.swift` and `swift test`.
   Run them on your Mac. Do not add a GitHub Actions workflow.
 - Do not add a delete, a network call, a child process, a dependency, or administrator rights.
   The README promises that zeroframe has none of them.
+- `SpotlightExclusions.swift` is the only file that may use private macOS functions.
 - Before you add a catalog item, read the documentation of the owner. If the owner forbids direct
   changes to its cache, add an `OwnerCommand` instead.
 - An item is `safe` only if its owner builds or downloads all of it again without help from the user.

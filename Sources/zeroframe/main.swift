@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import ZeroframeKit
 
-let version = "0.1.0"
+let version = "0.2.0"
 let help = """
   zeroframe \(version): careful cleanup for macOS
 
@@ -11,7 +11,10 @@ let help = """
         --dry-run                     Show the plan and stop
         --yes                         Do not ask
     zeroframe undo                    Put the last cleanup back from the Trash
-    zeroframe spotlight [--open]      Show which folders fill the Spotlight index
+    zeroframe spotlight               Show which folders fill the Spotlight index
+    zeroframe exclude [folder ...]    Exclude folders from Spotlight after you confirm
+        --yes                         Do not ask
+    zeroframe include <folder ...>    Let Spotlight search the folders again
     zeroframe startup                 Show what starts by itself and who made it
 
   It never deletes, never uses the network, and never needs a password.
@@ -71,6 +74,16 @@ func scan() {
   print("\n`zeroframe clean` can move up to \(size(total)) to the Trash. Nothing changed yet.")
 }
 
+func confirm(_ question: String) -> Bool {
+  guard isatty(STDIN_FILENO) == 1 else {
+    fail("Confirm in a terminal, or add --yes.", code: EX_USAGE)
+  }
+  print("\n\(question) Type yes to continue: ", terminator: "")
+  if readLine() == "yes" { return true }
+  print("Nothing changed.")
+  return false
+}
+
 func clean(ids: [String], dryRun: Bool, yes: Bool) throws {
   let findings = Scanner(home: home).scan(Command.selection(ids))
   show(findings)
@@ -84,16 +97,7 @@ func clean(ids: [String], dryRun: Bool, yes: Bool) throws {
     print("\nThis would move up to \(total) to the Trash. Nothing changed.")
     return
   }
-  if !yes {
-    guard isatty(STDIN_FILENO) == 1 else {
-      fail("Confirm in a terminal, or add --yes.", code: EX_USAGE)
-    }
-    print("\nMove up to \(total) to the Trash? Type yes to continue: ", terminator: "")
-    guard readLine() == "yes" else {
-      print("Nothing changed.")
-      return
-    }
-  }
+  guard yes || confirm("Move up to \(total) to the Trash?") else { return }
   report(try Cleaner(home: home).clean(ready.map(\.item)), verb: "Moved to the Trash")
   print("The space is free after you empty the Trash. Until then, `zeroframe undo` puts it back.")
 }
@@ -109,33 +113,58 @@ func undo() throws {
   report(result, verb: "Put back")
 }
 
-func spotlight(open: Bool) {
-  print("Counting. A large index can take a minute.\n")
-  let index = SpotlightReport(home: home)
-  print("Files in the Spotlight index below your home folder: \(index.total() ?? 0)\n")
-  let folders = index.folders()
+@discardableResult
+func spotlight() -> [IndexedFolder] {
+  print("Counting. The first count can take 20 seconds.\n")
+  let excluded = SpotlightExclusions.system?.folders() ?? []
+  let folders = SpotlightReport(home: home).folders()
+    .filter { folder in !excluded.contains { $0.path == folder.url.path } }
   for folder in folders {
     let mark = folder.suggested ? "exclude" : ""
     print(
       rightColumn(String(folder.items), sizeWidth), column(mark, sizeWidth),
       printable(folder.url.path))
   }
-  guard folders.contains(where: \.suggested) else {
-    print("No developer folder fills the index.")
-    return
+  for folder in excluded {
+    print(rightColumn("excluded", sizeWidth), column("", sizeWidth), printable(folder.path))
   }
   print(
-    """
+    folders.contains(where: \.suggested)
+      ? "\nFolders marked \"exclude\" hold files for developer tools. `zeroframe exclude` excludes them."
+      : "\nNo developer folder fills the index.")
+  return folders
+}
 
-    Folders marked "exclude" hold files for developer tools. To exclude them:
-      1. Open System Settings > Spotlight > Search Privacy.
-      2. Add the folders with the + button. macOS asks for your password once.
-      3. Run `zeroframe spotlight` again. Their count must become 0.
-    Search for apps and documents keeps working. Files in these folders no longer appear.
-    """)
-  if open, !SpotlightReport.openSettings() {
-    fail("System Settings did not open. Open it yourself.", code: EX_UNAVAILABLE)
+func exclude(_ names: [String], yes: Bool) {
+  let folders = names.isEmpty ? spotlight().filter(\.suggested).map(\.url) : names.map(folder)
+  guard !folders.isEmpty else { return }
+  print("\nSearch for apps and documents keeps working. Files in excluded folders do not appear.")
+  guard yes || confirm("Exclude \(folders.count) folders from Spotlight?") else { return }
+  setExclusion(of: folders, excluded: true)
+}
+
+func folder(_ path: String) -> URL {
+  URL(fileURLWithPath: path, isDirectory: true).standardizedFileURL
+}
+
+func setExclusion(of folders: [URL], excluded: Bool) {
+  guard let exclusions = SpotlightExclusions.system else {
+    _ = SpotlightReport.openSettings()
+    fail(
+      "This macOS version does not let zeroframe change the list. Use System Settings > Spotlight > Search Privacy.",
+      code: EX_UNAVAILABLE)
   }
+  var failed = false
+  for folder in folders {
+    do throws(SpotlightExclusions.Failure) {
+      try exclusions.set(folder, excluded: excluded)
+      print(excluded ? "Excluded:" : "Included:", printable(folder.path))
+    } catch {
+      failed = true
+      print("Skipped: \(printable(folder.path)): \(error.text)")
+    }
+  }
+  if failed { exit(EXIT_FAILURE) }
 }
 
 func startup() {
@@ -160,7 +189,9 @@ do {
   case .scan: scan()
   case .clean(let ids, let dryRun, let yes): try clean(ids: ids, dryRun: dryRun, yes: yes)
   case .undo: try undo()
-  case .spotlight(let open): spotlight(open: open)
+  case .spotlight: spotlight()
+  case .exclude(let folders, let yes): exclude(folders, yes: yes)
+  case .include(let folders): setExclusion(of: folders.map(folder), excluded: false)
   case .startup: startup()
   case .help: print(help)
   case .version: print(version)

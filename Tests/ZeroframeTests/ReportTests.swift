@@ -18,6 +18,7 @@ import Testing
     try library.setResourceValues(hidden)
 
     let counts = [
+      "Library": 17000, "Documents": 6000,
       "pnpm": 9000, "Application Support": 8000, "work": 7000, "GitHub": 6000, "Pictures": 5000,
       "small": SpotlightReport.smallestItems - 1,
     ]
@@ -27,7 +28,10 @@ import Testing
       folders.map(\.url.lastPathComponent) == [
         "pnpm", "Application Support", "work", "GitHub", "Pictures",
       ])
-    #expect(folders.map(\.suggested) == [true, false, true, true, false])
+    #expect(
+      folders.map(\.content) == [
+        .packageStore, .other, .repositories(1), .repositories(1), .other,
+      ])
   }
 }
 
@@ -70,11 +74,13 @@ import Testing
       try Command(["clean", "npm", "--dry-run", "bun"])
         == .clean(ids: ["npm", "bun"], dryRun: true, yes: false))
     #expect(try Command(["clean", "--yes"]) == .clean(ids: [], dryRun: false, yes: true))
-    #expect(try Command(["spotlight", "--open"]) == .spotlight(open: true))
+    #expect(
+      try Command(["exclude", "work", "--yes"]) == .exclude(folders: ["work"], yes: true))
   }
 
   @Test(arguments: [
     ["clean", "everything"], ["clean", "--dryrun"], ["scan", "--yes"], ["undo", "npm"], ["delete"],
+    ["include"],
   ])
   func refusesWhatItDoesNotKnow(arguments: [String]) {
     #expect(throws: UsageError.self) { try Command(arguments) }

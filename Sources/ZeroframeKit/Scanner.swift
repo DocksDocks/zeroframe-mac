@@ -34,7 +34,7 @@ public struct Scanner: Sendable {
   public func ownerCommands() -> [(command: OwnerCommand, bytes: Int64)] {
     Catalog.ownerCommands.compactMap { command in
       guard let url = try? paths.folder(command.path) else { return nil }
-      let bytes = Self.size(of: url)
+      let bytes = FolderSize.bytes(of: url)
       return bytes > 0 ? (command, bytes) : nil
     }
   }
@@ -45,7 +45,7 @@ public struct Scanner: Sendable {
     for path in item.paths {
       do {
         let url = try paths.folder(path)
-        let bytes = Self.size(of: url)
+        let bytes = FolderSize.bytes(of: url)
         if bytes > 0 { folders.append(FoundFolder(url: url, bytes: bytes)) }
       } catch .missing {
         continue
@@ -66,18 +66,5 @@ public struct Scanner: Sendable {
     return open.first { file in
       roots.contains { file.path == $0 || file.path.hasPrefix($0 + "/") }
     }.map { .inUse($0.process) }
-  }
-
-  /// Space on disk. Files that APFS shares with a copy count in full, so the
-  /// real gain can be smaller.
-  static func size(of folder: URL) -> Int64 {
-    let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey]
-    let files = FileManager.default.enumerator(
-      at: folder, includingPropertiesForKeys: Array(keys), errorHandler: { _, _ in true })
-    var total: Int64 = 0
-    while let file = files?.nextObject() as? URL {
-      total += Int64((try? file.resourceValues(forKeys: keys))?.totalFileAllocatedSize ?? 0)
-    }
-    return total
   }
 }

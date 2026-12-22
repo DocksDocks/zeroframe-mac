@@ -1,7 +1,7 @@
 # zeroframe-mac
 
-Careful cleanup for macOS. It shows what fills your disk and your Spotlight index, tells you
-what comes back after a cleanup, and moves caches to the Trash so that you can undo it.
+Careful cleanup for macOS, as an app and as a command. It checks your Mac when it opens,
+recommends what to change, and does it when you select the button. You can undo each change.
 
 It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) for Windows 11.
 
@@ -10,7 +10,7 @@ It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) fo
 - **It never deletes.** `clean` moves folders to the Trash. `undo` puts the last cleanup back
   until you empty the Trash.
 - **It never uses the network** and has no dependencies.
-- **It never needs a password.** It refuses to run with `sudo`.
+- **It never needs a password** or administrator rights.
 - **It cleans only a fixed list** of folders in your home folder. The list is one readable file:
   [`Catalog.swift`](Sources/ZeroframeKit/Catalog.swift).
 - **It skips a folder** that is in use, belongs to another user, is on another disk, or goes
@@ -23,31 +23,46 @@ It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) fo
 > This project has no website, no installer, and no `curl | bash` command. Get it only from
 > this repository.
 
-## Build
+## Install
 
-You need macOS 13 or later and Xcode 16 or later.
+You build the app on your Mac from the source. You need macOS 14 or later and Xcode 16 or later.
 
 ```sh
 git clone https://github.com/DocksDocks/zeroframe-mac.git
 cd zeroframe-mac
-swift build -c release
-.build/release/zeroframe
+scripts/build-app.sh
+open build/Zeroframe.app
 ```
+
+To keep the app, move `build/Zeroframe.app` to your Applications folder.
+
+## The app
+
+| Page | What it does |
+| --- | --- |
+| Overview | Shows the recommendations. One button applies each of them, or both at once |
+| Cleanup | Shows each cache, its size, and what comes back. **Put Last Cleanup Back** undoes it |
+| Spotlight | Excludes folders from the Spotlight index. **Search Again** undoes it |
+| Startup | Shows what starts by itself and who signed it. It changes nothing |
 
 ## Commands
 
-| Command | What it does | Changes files |
-| --- | --- | --- |
-| `zeroframe scan` | Shows each cache, its size, and what comes back | No |
-| `zeroframe clean --dry-run` | Shows what `clean` would move | No |
-| `zeroframe clean` | Moves the caches to the Trash after you type `yes` | Yes |
-| `zeroframe clean npm chrome` | Cleans only the items that you name | Yes |
-| `zeroframe undo` | Puts the last cleanup back | Yes |
-| `zeroframe spotlight` | Shows which folders fill the Spotlight index | No |
-| `zeroframe startup` | Shows what starts by itself and who signed it | No |
+`swift build -c release` also builds the command `.build/release/zeroframe`.
 
-macOS can ask if your terminal may read the Documents and Desktop folders or data of other apps.
-If you refuse, zeroframe shows less.
+| Command | What it does | Changes |
+| --- | --- | --- |
+| `zeroframe scan` | Shows each cache, its size, and what comes back | Nothing |
+| `zeroframe clean --dry-run` | Shows what `clean` would move | Nothing |
+| `zeroframe clean` | Moves the caches to the Trash after you type `yes` | Files |
+| `zeroframe clean npm chrome` | Cleans only the items that you name | Files |
+| `zeroframe undo` | Puts the last cleanup back | Files |
+| `zeroframe spotlight` | Shows which folders fill the Spotlight index | Nothing |
+| `zeroframe exclude` | Excludes the developer folders, or the folders that you name, from Spotlight | A setting |
+| `zeroframe include ~/projects` | Lets Spotlight search a folder again | A setting |
+| `zeroframe startup` | Shows what starts by itself and who signed it | Nothing |
+
+macOS can ask if Zeroframe may read the Documents and Desktop folders or data of other apps.
+If you refuse, Zeroframe shows less.
 
 ### What `clean` can move
 
@@ -63,15 +78,16 @@ The space becomes free when you empty the Trash.
 ### Spotlight
 
 Spotlight indexes every file in your projects, including `node_modules`. One Mac had 581,000 of
-its 630,000 indexed files in developer folders. `zeroframe spotlight` finds these folders on any Mac.
+its 630,000 indexed files in developer folders. Zeroframe finds these folders and recommends to
+exclude them. The first count can take 20 seconds.
 
-macOS has no public command that excludes one folder, so you do that step:
+Files in an excluded folder no longer appear in Spotlight, in Finder search, or in other apps that
+use Spotlight. Do not exclude a folder if you search for files in it.
 
-1. Run `zeroframe spotlight --open`.
-2. Select **Search Privacy** and add the folders marked `exclude`.
-3. Run `zeroframe spotlight` again. Their count must become 0.
-
-Do not exclude a folder if you use Spotlight to find files in it.
+Zeroframe changes the same list as System Settings > Spotlight > Search Privacy. Apple has no public
+interface for this list, so Zeroframe calls the two private functions that System Settings uses
+(`_MDCopyExclusionList` and `_MDSetExclusion`), as [mdexclude](https://github.com/mattt/mdexclude) does.
+If a macOS version does not have them, Zeroframe opens System Settings instead.
 
 ### Startup items
 

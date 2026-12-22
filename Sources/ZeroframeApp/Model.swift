@@ -1,0 +1,208 @@
+import Foundation
+import Observation
+import ZeroframeKit
+
+/// The parts of the Mac that the window reads and changes.
+struct Engine: Sendable {
+  var home = FileManager.default.homeDirectoryForCurrentUser
+  var usage = UsageProbe.system
+  var trash = Cleaner.systemTrash
+  var count = SpotlightReport.indexedItems
+  var exclusions = SpotlightExclusions.system
+}
+
+struct Notice: Equatable {
+  let text: String
+  let isProblem: Bool
+}
+
+@MainActor @Observable
+final class Model {
+  let engine: Engine
+
+  /// Nil while the first check runs.
+  private(set) var findings: [Finding]?
+  private(set) var indexed: [IndexedFolder]?
+  private(set) var startup: [StartupItem]?
+  private(set) var ownerCommands: [(command: OwnerCommand, bytes: Int64)] = []
+  private(set) var excluded: [URL] = []
+  private(set) var undoable: [Move] = []
+  private(set) var disk: DiskSpace?
+  private(set) var isWorking = false
+  var notice: Notice?
+
+  var selectedItems: Set<String> = []
+  var selectedFolders: Set<String> = []
+
+  init(engine: Engine = Engine()) {
+    self.engine = engine
+  }
+
+  // MARK: What the window shows
+
+  var ready: [Finding] { (findings ?? []).filter { $0.refusal == nil } }
+  var safe: [Finding] { ready.filter { $0.item.tier == .safe } }
+  var selected: [Finding] { ready.filter { selectedItems.contains($0.item.id) } }
+
+  /// macOS needs some time to remove excluded files from its index, so their
+  /// folders leave the list at once.
+  var searchable: [IndexedFolder] {
+    let hidden = Set(excluded.map(\.path))
+    return (indexed ?? []).filter { !hidden.contains($0.url.path) }
+  }
+
+  var suggested: [IndexedFolder] { searchable.filter(\.suggested) }
+  var startupToReview: [StartupItem] { (startup ?? []).filter(\.needsReview) }
+  var isScanning: Bool { findings == nil || indexed == nil || startup == nil }
+
+  // MARK: Checks
+
+  func scan() async {
+    findings = nil
+    indexed = nil
+    startup = nil
+    async let cleanup: Void = scanCleanup()
+    async let spotlight: Void = scanSpotlight()
+    async let items: Void = scanStartup()
+    _ = await (cleanup, spotlight, items)
+  }
+
+  private func scanCleanup() async {
+    let engine = engine
+    let result = await Task.detached {
+      let scanner = Scanner(home: engine.home, usage: engine.usage)
+      return (scanner.scan(), scanner.ownerCommands())
+    }.value
+    findings = result.0
+    ownerCommands = result.1
+    selectedItems = Set(safe.map(\.item.id))
+    undoable = (try? History(home: engine.home).undoable()) ?? []
+    disk = DiskSpace(of: engine.home)
+  }
+
+  private func scanSpotlight() async {
+    let engine = engine
+    let result = await Task.detached {
+      let report = SpotlightReport(home: engine.home, count: engine.count)
+      return (report.folders(), engine.exclusions?.folders() ?? [])
+    }.value
+    indexed = result.0
+    excluded = result.1
+    selectedFolders = Set(suggested.map(\.url.path))
+  }
+
+  private func scanStartup() async {
+    let home = engine.home
+    startup = await Task.detached { StartupReport(home: home).items() }.value
+  }
+
+  // MARK: Changes
+
+  func applyRecommendations() async {
+    notice = nil
+    let folders = suggested.map(\.url)
+    let items = safe.map(\.item)
+    await exclude(folders)
+    let first = notice
+    await clean(items)
+    if let first, let second = notice {
+      notice = Notice(
+        text: "\(first.text) \(second.text)", isProblem: first.isProblem || second.isProblem)
+    }
+  }
+
+  func clean(_ items: [CatalogItem]) async {
+    guard !items.isEmpty else { return }
+    let sizes = Dictionary(uniqueKeysWithValues: ready.map { ($0.item.id, $0.bytes) })
+    await change {
+      try $0.clean(items)
+    } summary: { result in
+      let bytes = Set(result.moved.map(\.item)).reduce(0) { $0 + (sizes[$1] ?? 0) }
+      return
+        "Moved \(bytes.formatted(.byteCount(style: .file))) to the Trash. Empty the Trash to free the space."
+    }
+  }
+
+  func undo() async {
+    await change {
+      try $0.undo()
+    } summary: { result in
+      "Put \(result.moved.count) folders back."
+    }
+  }
+
+  func exclude(_ folders: [URL]) async {
+    await setExclusion(of: folders, excluded: true)
+  }
+
+  func include(_ folder: URL) async {
+    await setExclusion(of: [folder], excluded: false)
+  }
+
+  private func change(
+    _ work: @escaping @Sendable (Cleaner) throws -> CleanResult,
+    summary: (CleanResult) -> String
+  ) async {
+    isWorking = true
+    defer { isWorking = false }
+    let engine = engine
+    let result = await Task.detached {
+      Result { try work(Cleaner(home: engine.home, usage: engine.usage, trash: engine.trash)) }
+    }.value
+    switch result {
+    case .success(let result):
+      let skipped = result.skipped.map { "\($0.item) \($0.reason)" }
+      let done = result.moved.isEmpty ? [] : [summary(result)]
+      let problems = skipped.isEmpty ? [] : ["Skipped: \(skipped.joined(separator: "; "))."]
+      notice = Notice(
+        text: (done + problems).joined(separator: " "), isProblem: !skipped.isEmpty)
+    case .failure(let error):
+      notice = Notice(text: printable(error.localizedDescription), isProblem: true)
+    }
+    await scanCleanup()
+  }
+
+  private func setExclusion(of folders: [URL], excluded: Bool) async {
+    guard let exclusions = engine.exclusions, !folders.isEmpty else { return }
+    isWorking = true
+    defer { isWorking = false }
+    let failures = await Task.detached {
+      folders.compactMap { folder -> String? in
+        do throws(SpotlightExclusions.Failure) {
+          try exclusions.set(folder, excluded: excluded)
+          return nil
+        } catch {
+          return "\(printable(folder.lastPathComponent)): \(error.text)."
+        }
+      }
+    }.value
+    self.excluded = exclusions.folders()
+    selectedFolders = Set(suggested.map(\.url.path))
+    let done = folders.count - failures.count
+    let folderCount = done == 1 ? "1 folder" : "\(done) folders"
+    let success =
+      excluded
+      ? "Spotlight no longer searches \(folderCount)."
+      : "Spotlight searches \(folderCount) again. It needs some time to index the files."
+    notice = Notice(
+      text: ((done > 0 ? [success] : []) + failures).joined(separator: " "),
+      isProblem: !failures.isEmpty)
+  }
+}
+
+struct DiskSpace: Equatable {
+  let free: Int64
+  let total: Int64
+
+  init?(of folder: URL) {
+    let keys: Set<URLResourceKey> = [
+      .volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey,
+    ]
+    guard let values = try? folder.resourceValues(forKeys: keys),
+      let free = values.volumeAvailableCapacityForImportantUsage,
+      let total = values.volumeTotalCapacity
+    else { return nil }
+    self.free = free
+    self.total = Int64(total)
+  }
+}

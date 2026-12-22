@@ -2,14 +2,21 @@ import AppKit
 import CoreServices
 
 public struct IndexedFolder: Equatable, Sendable {
+  public enum Content: Equatable, Sendable {
+    case packageStore
+    case repositories(Int)
+    case other
+  }
+
   public let url: URL
   public let items: Int
-  /// True for folders that developer tools fill, where Spotlight rarely helps.
-  public let suggested: Bool
+  public let content: Content
+
+  /// Developer tools fill these folders, and Spotlight rarely helps there.
+  public var suggested: Bool { content != .other }
 }
 
-/// Finds the folders that fill the Spotlight index. It changes nothing:
-/// macOS keeps the exclusion list behind the user's password.
+/// Finds the folders that fill the Spotlight index. It reads only.
 public struct SpotlightReport: Sendable {
   public typealias Count = @Sendable (URL) -> Int?
 
@@ -32,29 +39,34 @@ public struct SpotlightReport: Sendable {
   public func folders() -> [IndexedFolder] {
     let direct = visibleFolders(in: home)
       .filter { !Self.containers.contains($0.lastPathComponent) }
+    // macOS asks the user before a program lists Documents or Desktop, so a
+    // folder with few files must not cause that question.
     let nested = Self.containers
-      .flatMap { visibleFolders(in: home.appendingPathComponent($0)) }
+      .map { home.appendingPathComponent($0) }
+      .filter { (count($0) ?? 0) >= Self.smallestItems }
+      .flatMap(visibleFolders)
     return (direct + nested)
-      .compactMap { url in
+      .concurrentMap { url -> IndexedFolder? in
         guard let items = count(url), items >= Self.smallestItems else { return nil }
-        return IndexedFolder(url: url, items: items, suggested: isForTools(url))
+        return IndexedFolder(url: url, items: items, content: content(of: url))
       }
+      .compactMap(\.self)
       .sorted { $0.items > $1.items }
   }
 
-  public func total() -> Int? { count(home) }
-
-  private func isForTools(_ url: URL) -> Bool {
+  private func content(of url: URL) -> IndexedFolder.Content {
     let relative = String(url.path.dropFirst(home.path.count + 1))
-    return Self.toolStores.contains(relative) || holdsRepository(url, depth: 2)
+    if Self.toolStores.contains(relative) { return .packageStore }
+    let repositories = repositories(in: url, depth: 2)
+    return repositories > 0 ? .repositories(repositories) : .other
   }
 
-  private func holdsRepository(_ url: URL, depth: Int) -> Bool {
+  private func repositories(in url: URL, depth: Int) -> Int {
     if FileManager.default.fileExists(atPath: url.appendingPathComponent(".git").path) {
-      return true
+      return 1
     }
-    return depth > 0
-      && visibleFolders(in: url).contains { holdsRepository($0, depth: depth - 1) }
+    guard depth > 0 else { return 0 }
+    return visibleFolders(in: url).reduce(0) { $0 + repositories(in: $1, depth: depth - 1) }
   }
 
   private func visibleFolders(in url: URL) -> [URL] {

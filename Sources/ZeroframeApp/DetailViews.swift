@@ -1,0 +1,239 @@
+import SwiftUI
+import ZeroframeKit
+
+struct CleanupView: View {
+  @Bindable var model: Model
+  @State private var isConfirming = false
+
+  var body: some View {
+    if let findings = model.findings {
+      List {
+        section("Caches that come back by themselves", findings.filter { $0.item.tier == .safe })
+        section("Needs your decision", findings.filter { $0.item.tier == .review })
+        if !model.ownerCommands.isEmpty {
+          Section("Only the owner may clean these") {
+            ForEach(model.ownerCommands, id: \.command.name) { command, bytes in
+              OwnerRow(command: command, bytes: bytes)
+            }
+          }
+        }
+      }
+      .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+    } else {
+      ProgressView("Measuring caches…").frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  @ViewBuilder private func section(_ title: String, _ findings: [Finding]) -> some View {
+    if !findings.isEmpty {
+      Section(title) {
+        ForEach(findings, id: \.item.id) { finding in
+          Toggle(isOn: $model.selectedItems.contains(finding.item.id)) {
+            Row(
+              title: finding.item.name,
+              detail: finding.refusal.map { "This cache \($0.text)." } ?? comesBack(finding.item),
+              value: finding.bytes.bytes)
+          }
+          .disabled(finding.refusal != nil)
+        }
+      }
+    }
+  }
+
+  private func comesBack(_ item: CatalogItem) -> String {
+    "After a cleanup: \(item.comesBack)."
+  }
+
+  private var actions: some View {
+    ActionBar {
+      if !model.undoable.isEmpty {
+        Button("Put Last Cleanup Back") { Task { await model.undo() } }
+      }
+      Spacer()
+      Button("Move \(model.selected.reduce(0) { $0 + $1.bytes }.bytes) to Trash") {
+        if needsDecision.isEmpty { clean() } else { isConfirming = true }
+      }
+      .buttonStyle(.borderedProminent)
+      .disabled(model.selected.isEmpty)
+      .confirmationDialog(
+        "Move \(needsDecision.map(\.name).formatted(.list(type: .and))) to the Trash?",
+        isPresented: $isConfirming
+      ) {
+        Button("Move to Trash", role: .destructive, action: clean)
+      } message: {
+        Text(
+          needsDecision.map { "\($0.name): \($0.comesBack)." }.joined(separator: "\n")
+            + "\nYou can put everything back until you empty the Trash.")
+      }
+    }
+    .disabled(model.isWorking)
+  }
+
+  private var needsDecision: [CatalogItem] {
+    model.selected.map(\.item).filter { $0.tier == .review }
+  }
+
+  private func clean() {
+    Task { await model.clean(model.selected.map(\.item)) }
+  }
+}
+
+private struct OwnerRow: View {
+  let command: OwnerCommand
+  let bytes: Int64
+
+  var body: some View {
+    HStack {
+      Row(
+        title: command.name, detail: "Run this command in the Terminal: \(command.command)",
+        value: bytes.bytes)
+      Button("Copy Command", systemImage: "doc.on.doc") {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command.command, forType: .string)
+      }
+      .labelStyle(.iconOnly)
+      .buttonStyle(.borderless)
+      .help("Copy the command")
+    }
+  }
+}
+
+struct SpotlightView: View {
+  @Bindable var model: Model
+
+  var body: some View {
+    if model.indexed != nil {
+      List {
+        if model.engine.exclusions == nil { manualSteps }
+        Section("Folders with many indexed files") {
+          if model.searchable.isEmpty { Text("No folder has 1,000 files or more in the index.") }
+          ForEach(model.searchable, id: \.url) { folder in
+            Toggle(isOn: $model.selectedFolders.contains(folder.url.path)) {
+              Row(
+                title: folder.shortPath, detail: folder.content.text,
+                value: "\(folder.items.formatted()) files")
+            }
+          }
+        }
+        if !model.excluded.isEmpty {
+          Section("Excluded from Spotlight") {
+            ForEach(model.excluded, id: \.self) { folder in
+              HStack {
+                Text(printable(folder.shortPath))
+                Spacer()
+                Button("Search Again") { Task { await model.include(folder) } }
+              }
+              .padding(.vertical, 4)
+            }
+          }
+        }
+      }
+      .disabled(model.isWorking)
+      .safeAreaInset(edge: .bottom, spacing: 0) { actions }
+    } else {
+      ProgressView("Counting files in the Spotlight index…")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  private var manualSteps: some View {
+    Section("This version of macOS needs your help") {
+      Text("Open Spotlight settings, select Search Privacy, and add the folders with the + button.")
+    }
+  }
+
+  private var selected: [IndexedFolder] {
+    model.searchable.filter { model.selectedFolders.contains($0.url.path) }
+  }
+
+  private var actions: some View {
+    ActionBar {
+      Text("Files in excluded folders no longer appear in Spotlight or in Finder search.")
+        .font(.callout).foregroundStyle(.secondary)
+      Spacer()
+      if model.engine.exclusions == nil {
+        Button("Open Spotlight Settings") { _ = SpotlightReport.openSettings() }
+          .buttonStyle(.borderedProminent)
+      } else {
+        Button(selected.count == 1 ? "Exclude 1 Folder" : "Exclude \(selected.count) Folders") {
+          Task { await model.exclude(selected.map(\.url)) }
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(selected.isEmpty || model.isWorking)
+      }
+    }
+  }
+}
+
+struct StartupView: View {
+  let model: Model
+
+  var body: some View {
+    if let items = model.startup {
+      List {
+        section("Needs a look", items.filter(\.needsReview))
+        section("Known developer", items.filter { !$0.needsReview })
+      }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        ActionBar {
+          Text("Zeroframe changes nothing here. Remove an item with the app that installed it.")
+            .font(.callout).foregroundStyle(.secondary)
+          Spacer()
+        }
+      }
+    } else {
+      ProgressView("Checking startup items…").frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+  }
+
+  @ViewBuilder private func section(_ title: String, _ items: [StartupItem]) -> some View {
+    if !items.isEmpty {
+      Section(title) {
+        ForEach(items, id: \.file) { item in
+          HStack {
+            Row(
+              title: printable(item.file.deletingPathExtension().lastPathComponent),
+              detail: item.summary, value: "")
+            Button("Show in Finder", systemImage: "folder") {
+              NSWorkspace.shared.activateFileViewerSelecting([item.file])
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .help("Show the file in Finder")
+          }
+        }
+      }
+    }
+  }
+}
+
+private struct Row: View {
+  let title: String
+  let detail: String
+  let value: String
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(title)
+        Text(detail).font(.callout).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      Spacer()
+      Text(value).monospacedDigit().foregroundStyle(.secondary)
+    }
+    .padding(.vertical, 4)
+  }
+}
+
+private struct ActionBar<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    HStack { content }
+      .padding(.horizontal, 20)
+      .padding(.vertical, 12)
+      .background(.bar)
+      .overlay(alignment: .top) { Divider() }
+  }
+}
