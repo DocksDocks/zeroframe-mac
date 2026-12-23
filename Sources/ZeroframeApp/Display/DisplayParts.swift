@@ -9,26 +9,59 @@ extension DisplayMode {
   var pixelText: String { "\(pixelWidth) × \(pixelHeight)" }
 }
 
-/// All displays side by side, as on the desk. A click turns one on or off.
+/// All displays side by side, as on the desk. A click asks to turn one on or
+/// off.
 struct DeskPicture: View {
   let controller: DisplayController
   let height: CGFloat
+  @State private var clicked: Display.ID?
 
   var body: some View {
+    VStack(spacing: 12) {
+      pictures
+      if let display = controller.displays.first(where: { $0.id == clicked }),
+        controller.canSwitch(display)
+      {
+        question(for: display)
+      }
+    }
+    .animation(.smooth, value: controller.displays)
+    .animation(.smooth, value: controller.gamingIsOn)
+    .animation(.smooth(duration: 0.2), value: clicked)
+    .onDisappear { clicked = nil }
+  }
+
+  /// A system dialog would close the panel of the menu bar.
+  private func question(for display: Display) -> some View {
+    HStack {
+      Text("Turn \(display.name) \(display.isOn ? "off" : "on")?")
+        .fontWeight(.semibold)
+        .fixedSize(horizontal: false, vertical: true)
+      Spacer()
+      Button("No") { clicked = nil }.keyboardShortcut(.cancelAction)
+      Button("Yes") {
+        clicked = nil
+        controller.switchDisplay(display)
+      }
+      .buttonStyle(.borderedProminent)
+    }
+    .padding(10)
+    .background(.quaternary, in: .rect(cornerRadius: 10))
+  }
+
+  private var pictures: some View {
     HStack(alignment: .bottom, spacing: height * 0.18) {
       ForEach(controller.displays) { display in
         DisplayPicture(
           display: display,
           isGaming: controller.gamingIsOn && controller.gamingMode(of: display) != nil,
           height: height,
-          action: controller.canSwitch(display) ? { controller.switchDisplay(display) } : nil
+          action: controller.canSwitch(display) ? { clicked = display.id } : nil
         )
         .help(help(for: display))
       }
     }
     .frame(maxWidth: .infinity)
-    .animation(.smooth, value: controller.displays)
-    .animation(.smooth, value: controller.gamingIsOn)
   }
 
   private func help(for display: Display) -> String {
@@ -64,6 +97,7 @@ private struct DisplayPicture: View {
     }
     .buttonStyle(DisplayButtonStyle())
     .disabled(action == nil)
+    .pointerStyle(action == nil ? nil : .link)
     .onHover { isHovered = $0 }
     .animation(.easeOut(duration: 0.15), value: isHovered)
     .accessibilityLabel(display.name)
@@ -182,7 +216,7 @@ struct ModePickers: View {
     if let current = display.mode {
       Picker("Resolution", selection: size(current)) {
         ForEach(DisplayModes.sizes(in: modes), id: \.self) { mode in
-          Text(mode.sizeText + (mode.isSharp ? " (sharp text)" : "")).tag(mode)
+          Text(mode.sizeText + (looksCoarse(mode, modes) ? " (low resolution)" : "")).tag(mode)
         }
       }
       Picker("Refresh rate", selection: rate(current)) {
@@ -191,6 +225,13 @@ struct ModePickers: View {
         }
       }
     }
+  }
+
+  /// On most external displays, one pixel for each point is the normal case.
+  private func looksCoarse(_ mode: DisplayMode, _ modes: [DisplayMode]) -> Bool {
+    !mode.isSharp
+      && (display.isBuiltIn
+        || modes.contains { $0.isSharp && ($0.width, $0.height) == (mode.width, mode.height) })
   }
 
   private func size(_ current: DisplayMode) -> Binding<DisplayMode> {

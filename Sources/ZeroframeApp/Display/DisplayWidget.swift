@@ -38,7 +38,7 @@ struct DisplayWidget: View {
       gamingButton
       Divider()
       Toggle("Turn off built-in with external", isOn: turnsOff)
-      ForEach(display.displays.filter { $0.isOn && !$0.isBuiltIn }, content: rates)
+      ForEach(display.displays.filter(\.isOn), content: pickers)
       Divider()
       Button("Quit Zeroframe") { NSApp.terminate(nil) }
         .buttonStyle(.borderless)
@@ -87,10 +87,10 @@ struct DisplayWidget: View {
     return modes.map(\.pixelText).joined(separator: ", ")
   }
 
-  private func rates(_ external: Display) -> some View {
+  private func pickers(_ shown: Display) -> some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text(external.name).font(.subheadline.weight(.semibold))
-      HStack { ModePickers(controller: display, display: external).labelsHidden() }
+      Text(shown.name).font(.subheadline.weight(.semibold))
+      HStack { ModePickers(controller: display, display: shown).labelsHidden() }
     }
     .disabled(display.gamingIsOn)
   }
