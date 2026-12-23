@@ -183,12 +183,18 @@ struct StartupView: View {
   var body: some View {
     if let items = model.startup {
       List {
-        section("Needs a look", items.filter(\.needsReview))
-        section("Known developer", items.filter { !$0.needsReview })
+        section("Needs a look", items.filter(\.needsReview)) { item in
+          Button("Mark as Known") { Task { await model.mark(item, known: true) } }
+            .help("Stop showing this version of the item here")
+        }
+        section("Known to you", items.filter(\.isKnown)) { item in
+          Button("Remove Mark") { Task { await model.mark(item, known: false) } }
+        }
+        section("Known developer", items.filter { !$0.needsReview && !$0.isKnown }) { _ in }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
         ActionBar {
-          Text("Zeroframe changes nothing here. Remove an item with the app that installed it.")
+          Text("If an item that you marked as known changes, it needs a look again.")
             .font(.callout).foregroundStyle(.secondary)
           Spacer()
         }
@@ -198,7 +204,10 @@ struct StartupView: View {
     }
   }
 
-  @ViewBuilder private func section(_ title: String, _ items: [StartupItem]) -> some View {
+  @ViewBuilder private func section(
+    _ title: String, _ items: [StartupItem],
+    @ViewBuilder action: @escaping (StartupItem) -> some View
+  ) -> some View {
     if !items.isEmpty {
       Section(title) {
         ForEach(items, id: \.file) { item in
@@ -206,6 +215,7 @@ struct StartupView: View {
             Row(
               title: printable(item.file.deletingPathExtension().lastPathComponent),
               detail: item.summary, value: "")
+            action(item)
             Button("Show in Finder", systemImage: "folder") {
               NSWorkspace.shared.activateFileViewerSelecting([item.file])
             }

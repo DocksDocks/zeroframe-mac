@@ -110,6 +110,16 @@ final class Model {
 
   // MARK: Changes
 
+  func mark(_ item: StartupItem, known: Bool) async {
+    do {
+      try KnownStartup(home: engine.home).set(item, known: known)
+    } catch {
+      notice = Notice(
+        text: "The mark was not saved: \(printable(error.localizedDescription))", isProblem: true)
+    }
+    await scanStartup()
+  }
+
   func applyRecommendations() async {
     notice = nil
     let folders = suggested.map(\.url)

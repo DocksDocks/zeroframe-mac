@@ -28,9 +28,15 @@ public struct StartupItem: Sendable {
   public let program: String?
   public let signer: Signer?
   public let runsScript: Bool
+  /// Changes when the item or a file that it names changes.
+  let fingerprint: String
+  /// True when the user marked exactly this version as known.
+  public let isKnown: Bool
 
   /// Worth a look by a person. It does not mean that the item is harmful.
-  public var needsReview: Bool {
+  public var needsReview: Bool { !isKnown && isUnclear }
+
+  private var isUnclear: Bool {
     switch signer {
     case nil, .developer: false
     case .apple: runsScript
@@ -46,6 +52,7 @@ public struct StartupReport: Sendable {
   ]
 
   let folders: [URL]
+  let known: KnownStartup
   let sign: @Sendable (URL) -> Signer
 
   public init(home: URL, sign: @escaping @Sendable (URL) -> Signer = StartupReport.signer) {
@@ -54,36 +61,41 @@ public struct StartupReport: Sendable {
       URL(fileURLWithPath: "/Library/LaunchAgents"),
       URL(fileURLWithPath: "/Library/LaunchDaemons"),
     ]
+    known = KnownStartup(home: home)
     self.sign = sign
   }
 
   public func items() -> [StartupItem] {
-    folders.flatMap { folder in
+    let known = known.fingerprints()
+    return folders.flatMap { folder in
       let files = try? FileManager.default.contentsOfDirectory(
         at: folder, includingPropertiesForKeys: nil)
       return (files ?? []).filter { $0.pathExtension == "plist" }
         .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        .map(item)
+        .map { item($0, known: known) }
     }
   }
 
-  func item(_ file: URL) -> StartupItem {
-    guard let program = Self.program(in: file) else {
-      return StartupItem(file: file, program: nil, signer: nil, runsScript: false)
-    }
-    let url = URL(fileURLWithPath: program)
+  func item(_ file: URL, known: [String: String] = [:]) -> StartupItem {
+    let command = Self.command(in: file)
+    let program = command.first.map { URL(fileURLWithPath: $0) }
+    let fingerprint = KnownStartup.fingerprint(of: file, naming: command)
     return StartupItem(
-      file: file, program: program, signer: sign(url),
-      runsScript: Self.interpreters.contains(url.lastPathComponent))
+      file: file, program: command.first, signer: program.map(sign),
+      runsScript: program.map { Self.interpreters.contains($0.lastPathComponent) } ?? false,
+      fingerprint: fingerprint, isKnown: known[file.path] == fingerprint)
   }
 
-  /// `launchd` prefers `Program` over the first argument.
-  static func program(in file: URL) -> String? {
+  /// The program that starts, then its arguments. `launchd` prefers `Program`
+  /// over the first argument.
+  static func command(in file: URL) -> [String] {
     guard let data = try? Data(contentsOf: file),
       let plist = try? PropertyListSerialization.propertyList(from: data, format: nil),
       let job = plist as? [String: Any]
-    else { return nil }
-    return job["Program"] as? String ?? (job["ProgramArguments"] as? [String])?.first
+    else { return [] }
+    let arguments = job["ProgramArguments"] as? [String] ?? []
+    guard let program = job["Program"] as? String else { return arguments }
+    return [program] + arguments.dropFirst()
   }
 
   public static let signer: @Sendable (URL) -> Signer = { program in

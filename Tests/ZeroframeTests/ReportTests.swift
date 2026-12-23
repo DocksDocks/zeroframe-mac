@@ -53,7 +53,36 @@ import os
     let file = try test.write("Library/LaunchAgents/job.plist")
     try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0)
       .write(to: file)
-    #expect(StartupReport.program(in: file) == program)
+    #expect(StartupReport.command(in: file).first == program)
+  }
+
+  @Test(arguments: ["job.plist", "tool", "script"])
+  func aKnownItemNeedsALookAgainWhenAPartOfItChanges(part: String) throws {
+    let test = try TestHome()
+    let folder = "Library/LaunchAgents"
+    let tool = try test.write("\(folder)/tool", "#!/bin/sh\n")
+    let script = try test.write("\(folder)/script", "echo safe")
+    let command = ["ProgramArguments": [tool.path, script.path]]
+    let job = try PropertyListSerialization.data(
+      fromPropertyList: command, format: .xml, options: 0)
+    for name in ["job.plist", "other.plist"] {
+      try job.write(to: test.write("\(folder)/\(name)"))
+    }
+    let review = {
+      StartupReport(home: test.home).items()
+        .filter { $0.file.path.contains(test.root.lastPathComponent) && $0.needsReview }
+        .map(\.file.lastPathComponent)
+    }
+    let item = try #require(
+      StartupReport(home: test.home).items().first { $0.file.lastPathComponent == "job.plist" })
+    #expect(review() == ["job.plist", "other.plist"])
+
+    try KnownStartup(home: test.home).set(item, known: true)
+    #expect(review() == ["other.plist"])
+
+    let path = "\(folder)/\(part)"
+    try test.write(path, try #require(test.text(path)) + "\n")
+    #expect(review() == ["job.plist", "other.plist"])
   }
 
   @Test func asksForAReviewOfScriptsAndUnknownPrograms() throws {

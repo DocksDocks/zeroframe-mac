@@ -171,7 +171,8 @@ func setExclusion(of folders: [URL], excluded: Bool) {
 
 func startup() {
   for item in StartupReport(home: home).items() {
-    print(item.needsReview ? "CHECK" : "ok   ", printable(item.file.path))
+    let mark = item.needsReview ? "CHECK" : item.isKnown ? "known" : "ok   "
+    print(mark, printable(item.file.path))
     guard let program = item.program, let signer = item.signer else {
       print("      starts nothing")
       continue

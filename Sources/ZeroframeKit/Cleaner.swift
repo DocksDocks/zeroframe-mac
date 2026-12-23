@@ -14,15 +14,14 @@ public struct Batch: Codable, Sendable {
 
 /// The record that `undo` reads.
 public struct History: Sendable {
-  let file: URL
+  private let file: SavedFile<[Batch]>
 
   public init(home: URL) {
-    file = home.appendingPathComponent("Library/Application Support/Zeroframe/history.json")
+    file = SavedFile(home: home, name: "history.json")
   }
 
   public func batches() throws -> [Batch] {
-    guard FileManager.default.fileExists(atPath: file.path) else { return [] }
-    return try JSONDecoder().decode([Batch].self, from: Data(contentsOf: file))
+    try file.read() ?? []
   }
 
   /// The newest cleanup that `undo` can still put back.
@@ -33,11 +32,7 @@ public struct History: Sendable {
   }
 
   func save(_ batches: [Batch]) throws {
-    try FileManager.default.createDirectory(
-      at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    try encoder.encode(batches).write(to: file, options: .atomic)
+    try file.write(batches)
   }
 }
 

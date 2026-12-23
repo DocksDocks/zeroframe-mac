@@ -125,7 +125,7 @@ struct OverviewView: View {
     return Card(
       icon: "power", tint: .orange, isChecking: model.startup == nil,
       title: count == 0
-        ? "Every startup item has a known developer"
+        ? "No startup item needs a look"
         : "\(count) startup \(count == 1 ? "item needs" : "items need") a look",
       detail: count == 0
         ? ""

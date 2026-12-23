@@ -43,7 +43,7 @@ To keep the app, move `build/Zeroframe.app` to your Applications folder.
 | Overview | Shows the recommendations. One button applies each of them, or both at once |
 | Cleanup | Shows each cache, its size, and what comes back. **Put Last Cleanup Back** undoes it |
 | Spotlight | Excludes folders from the Spotlight index. **Search Again** undoes it |
-| Startup | Shows what starts by itself and who signed it. It changes nothing |
+| Startup | Shows what starts by itself and who signed it. **Mark as Known** hides what you trust |
 
 ## Commands
 
@@ -95,6 +95,10 @@ If a macOS version does not have them, Zeroframe opens System Settings instead.
 `startup` marks an item with `CHECK` if a shell starts it, if it has no known developer, or if a part
 of the program changed after the developer signed it. A person must decide. Many harmless programs
 get this mark, for example programs that you compiled yourself.
+
+If you know an item, select **Mark as Known** in the app. The mark covers only the version that you
+saw. If the item, its program, or a script that it names changes, the item needs a look again. This
+also happens after an update of the program. The mark does not cover other files inside an app.
 
 ## Security
 
