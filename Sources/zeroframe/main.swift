@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import ZeroframeKit
 
-let version = "0.2.0"
+let version = "0.3.0"
 let help = """
   zeroframe \(version): careful cleanup for macOS
 

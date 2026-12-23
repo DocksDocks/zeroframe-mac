@@ -31,14 +31,29 @@ public struct OpenFile: Sendable {
     self.process = process
   }
 
-  /// Open files of every process that the current user may inspect.
+  /// Files that each process of the current user holds open, the program that
+  /// it runs, and its working folder. A running program is not an open file.
   static func all() -> [OpenFile] {
     processIDs().flatMap { pid in
-      let paths = openPaths(of: pid)
+      let paths =
+        openPaths(of: pid) + [program(of: pid), workingFolder(of: pid)].compactMap(\.self)
       guard !paths.isEmpty else { return [OpenFile]() }
       let process = name(of: pid)
       return paths.map { OpenFile(path: $0, process: process) }
     }
+  }
+
+  private static func program(of pid: pid_t) -> String? {
+    var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
+    let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+    return length > 0 ? buffer.withUnsafeBytes { text($0) } : nil
+  }
+
+  private static func workingFolder(of pid: pid_t) -> String? {
+    var info = proc_vnodepathinfo()
+    let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+    guard proc_pidinfo(pid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+    return withUnsafeBytes(of: &info.pvi_cdir.vip_path) { text($0) }
   }
 
   private static func processIDs() -> [pid_t] {

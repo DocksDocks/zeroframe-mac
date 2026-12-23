@@ -58,7 +58,7 @@ public enum Catalog {
       "bun", "Bun downloads", paths: [".bun/install/cache"],
       comesBack: "Bun downloads packages again"),
     CatalogItem(
-      "yarn", "Yarn downloads", paths: [".yarn/berry/cache"],
+      "yarn", "Yarn downloads", paths: [".yarn/berry/cache", "Library/Caches/Yarn"],
       comesBack: "Yarn downloads packages again"),
     CatalogItem(
       "pip", "pip downloads", paths: ["Library/Caches/pip"],
@@ -70,8 +70,21 @@ public enum Catalog {
       "gradle", "Gradle caches", paths: [".gradle/caches"],
       comesBack: "Gradle downloads and builds them again; the next build is slow"),
     CatalogItem(
-      "playwright", "Playwright browsers", paths: ["Library/Caches/ms-playwright"],
-      comesBack: "run `npx playwright install` in each project"),
+      "cargo", "Cargo downloads",
+      paths: [".cargo/registry/cache", ".cargo/registry/src", ".cargo/git/checkouts"],
+      comesBack: "Cargo downloads crates again"),
+    CatalogItem(
+      "go-build", "Go build cache", paths: ["Library/Caches/go-build"],
+      comesBack: "Go builds packages again; the next build is slow"),
+    CatalogItem(
+      "swiftpm", "Swift package downloads", paths: ["Library/Caches/org.swift.swiftpm"],
+      comesBack: "Swift downloads packages again"),
+    CatalogItem(
+      "composer", "Composer downloads", paths: ["Library/Caches/composer"],
+      comesBack: "Composer downloads packages again"),
+    CatalogItem(
+      "electron", "Electron downloads", paths: ["Library/Caches/electron"],
+      comesBack: "Electron projects download it again"),
     CatalogItem(
       "homebrew", "Homebrew downloads", paths: ["Library/Caches/Homebrew"],
       comesBack: "Homebrew downloads formulae again"),
@@ -94,6 +107,18 @@ public enum Catalog {
       "chrome", "Google Chrome cache", paths: ["Library/Caches/Google/Chrome"],
       bundleIDs: ["com.google.Chrome"], comesBack: "Chrome loads pages again"),
     CatalogItem(
+      "edge", "Microsoft Edge cache", paths: ["Library/Caches/Microsoft Edge"],
+      bundleIDs: ["com.microsoft.edgemac"], comesBack: "Edge loads pages again"),
+    CatalogItem(
+      "brave", "Brave cache", paths: ["Library/Caches/BraveSoftware/Brave-Browser"],
+      bundleIDs: ["com.brave.Browser"], comesBack: "Brave loads pages again"),
+    CatalogItem(
+      "firefox", "Firefox cache", paths: ["Library/Caches/Firefox"],
+      bundleIDs: ["org.mozilla.firefox"], comesBack: "Firefox loads pages again"),
+    CatalogItem(
+      "arc", "Arc cache", paths: ["Library/Caches/Arc"],
+      bundleIDs: ["company.thebrowser.Browser"], comesBack: "Arc loads pages again"),
+    CatalogItem(
       "spotify", "Spotify cache", paths: ["Library/Caches/com.spotify.client"],
       bundleIDs: ["com.spotify.client"], comesBack: "Spotify streams songs again"),
     electron("discord", "Discord cache", folder: "discord", bundleID: "com.hnc.Discord"),
@@ -104,6 +129,18 @@ public enum Catalog {
   ]
 
   static let review: [CatalogItem] = [
+    CatalogItem(
+      "playwright", "Playwright browsers", tier: .review, paths: ["Library/Caches/ms-playwright"],
+      comesBack: "you run `npx playwright install` in each project"),
+    CatalogItem(
+      "puppeteer", "Puppeteer browsers", tier: .review, paths: [".cache/puppeteer"],
+      comesBack: "you run `npx puppeteer browsers install` in each project"),
+    CatalogItem(
+      "xcode-archives", "Xcode archives", tier: .review,
+      paths: ["Library/Developer/Xcode/Archives"], bundleIDs: ["com.apple.dt.Xcode"],
+      comesBack:
+        "archives do not come back; you need the archive of each published app to read its crash reports"
+    ),
     CatalogItem(
       "huggingface", "Hugging Face models", tier: .review, paths: [".cache/huggingface/hub"],
       comesBack: "you download each model again"),
@@ -120,6 +157,14 @@ public enum Catalog {
     OwnerCommand(name: "uv cache", place: .folder(".cache/uv"), command: "uv cache clean"),
     OwnerCommand(
       name: "pnpm store", place: .folder("Library/pnpm/store"), command: "pnpm store prune"),
+    OwnerCommand(
+      name: "Programs that npx downloaded", place: .folder(".npm/_npx"),
+      command: "npm cache npx rm --force"),
+    OwnerCommand(
+      name: "Go modules", place: .folder("go/pkg/mod"), command: "go clean -modcache"),
+    OwnerCommand(
+      name: "Old Cypress versions", place: .folder("Library/Caches/Cypress"),
+      command: "npx cypress cache prune"),
     OwnerCommand(
       name: "iPhone and iPad simulators",
       place: .folder("Library/Developer/CoreSimulator/Devices"),

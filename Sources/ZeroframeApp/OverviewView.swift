@@ -20,7 +20,7 @@ struct OverviewView: View {
   }
 
   private var canExclude: Bool { model.engine.exclusions != nil && !model.suggested.isEmpty }
-  private var canClean: Bool { !model.safe.isEmpty }
+  private var canClean: Bool { !model.recommended.isEmpty }
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -99,21 +99,21 @@ struct OverviewView: View {
   }
 
   private var cleanupCard: some View {
-    let bytes = model.safe.reduce(0) { $0 + $1.bytes }
+    let bytes = model.recommended.reduce(0) { $0 + $1.bytes }
     let blocked = (model.findings ?? []).filter { $0.refusal != nil }.map(\.item.name)
     return Card(
       icon: "trash", tint: .green, isChecking: model.findings == nil,
-      title: canClean ? "\(bytes.bytes) of caches can go" : "No cache to clean",
+      title: canClean ? "\(bytes.bytes) of caches can go" : "No large cache to clean",
       detail: [
         canClean
-          ? "Move \(model.safe.map(\.item.name).formatted(.list(type: .and))) to the Trash. "
+          ? "Move \(model.recommended.map(\.item.name).formatted(.list(type: .and))) to the Trash. "
             + "The apps build or download these files again."
           : "",
         blocked.isEmpty ? "" : "In use now: \(blocked.formatted(.list(type: .and))).",
       ].filter { !$0.isEmpty }.joined(separator: " ")
     ) {
       if canClean {
-        Button("Move to Trash") { Task { await model.clean(model.safe.map(\.item)) } }
+        Button("Move to Trash") { Task { await model.clean(model.recommended.map(\.item)) } }
       }
       if model.findings?.isEmpty == false { Button("Choose…") { page = .cleanup } }
     }

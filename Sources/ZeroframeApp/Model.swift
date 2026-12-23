@@ -43,6 +43,11 @@ final class Model {
 
   var ready: [Finding] { (findings ?? []).filter { $0.refusal == nil } }
   var safe: [Finding] { ready.filter { $0.item.tier == .safe } }
+  /// A smaller cleanup is not worth the time that the caches need to come back.
+  static let smallestCleanup: Int64 = 10_000_000
+  var recommended: [Finding] {
+    safe.reduce(0) { $0 + $1.bytes } >= Self.smallestCleanup ? safe : []
+  }
   var selected: [Finding] { ready.filter { selectedItems.contains($0.item.id) } }
 
   /// macOS needs some time to remove excluded files from its index, so their
@@ -65,20 +70,26 @@ final class Model {
     async let cleanup: Void = scanCleanup()
     async let spotlight: Void = scanSpotlight()
     async let items: Void = scanStartup()
-    _ = await (cleanup, spotlight, items)
+    async let commands: Void = scanOwnerCommands()
+    _ = await (cleanup, spotlight, items, commands)
   }
 
   private func scanCleanup() async {
     let engine = engine
-    let result = await Task.detached {
-      let scanner = Scanner(home: engine.home, usage: engine.usage)
-      return (scanner.scan(), scanner.ownerCommands())
+    findings = await Task.detached {
+      Scanner(home: engine.home, usage: engine.usage).scan()
     }.value
-    findings = result.0
-    ownerCommands = result.1
     selectedItems = Set(safe.map(\.item.id))
-    undoable = (try? History(home: engine.home).undoable()) ?? []
+    undoable = (try? History(home: engine.home).batches().last?.moves) ?? []
     disk = DiskSpace(of: engine.home)
+  }
+
+  /// These folders can be very large, so the other results do not wait for them.
+  private func scanOwnerCommands() async {
+    let engine = engine
+    ownerCommands = await Task.detached {
+      Scanner(home: engine.home, usage: engine.usage).ownerCommands()
+    }.value
   }
 
   /// macOS asks for permission here, so it runs only when the user wants it.
@@ -123,7 +134,7 @@ final class Model {
   func applyRecommendations() async {
     notice = nil
     let folders = suggested.map(\.url)
-    let items = safe.map(\.item)
+    let items = recommended.map(\.item)
     await exclude(folders)
     let first = notice
     await clean(items)

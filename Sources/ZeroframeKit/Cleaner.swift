@@ -5,6 +5,26 @@ public struct Move: Codable, Equatable, Sendable {
   public let item: String
   public let from: URL
   public let trashed: URL
+  /// APFS never gives this number to another folder. A name in the Trash can
+  /// belong to another folder later. Nil in records of version 0.2.
+  let fileNumber: UInt64?
+
+  init(item: String, from: URL, trashed: URL) {
+    self.item = item
+    self.from = from
+    self.trashed = trashed
+    fileNumber = Self.fileNumber(of: trashed)
+  }
+
+  var isInTrash: Bool {
+    guard let current = Self.fileNumber(of: trashed) else { return false }
+    return fileNumber == nil || fileNumber == current
+  }
+
+  private static func fileNumber(of url: URL) -> UInt64? {
+    var entry = stat()
+    return lstat(url.path, &entry) == 0 ? entry.st_ino : nil
+  }
 }
 
 public struct Batch: Codable, Sendable {
@@ -20,15 +40,12 @@ public struct History: Sendable {
     file = SavedFile(home: home, name: "history.json")
   }
 
+  /// Cleanups that can still go back, oldest first.
   public func batches() throws -> [Batch] {
-    try file.read() ?? []
-  }
-
-  /// The newest cleanup that `undo` can still put back.
-  public func undoable() throws -> [Move] {
-    try batches().last?.moves.filter {
-      FileManager.default.fileExists(atPath: $0.trashed.path)
-    } ?? []
+    try (file.read() ?? []).compactMap { batch in
+      let moves = batch.moves.filter(\.isInTrash)
+      return moves.isEmpty ? nil : Batch(date: batch.date, moves: moves)
+    }
   }
 
   func save(_ batches: [Batch]) throws {
@@ -101,8 +118,10 @@ public struct Cleaner: Sendable {
     var result = CleanResult()
     var kept: [Move] = []
     for move in last.moves {
-      if let reason = blocked(move) {
-        result.skipped.append((move.item, reason))
+      if FileManager.default.fileExists(atPath: move.from.path) {
+        let path = printable(move.from.path)
+        result.skipped.append(
+          (move.item, "exists again at \(path); the old copy stays in the Trash"))
         kept.append(move)
         continue
       }
@@ -114,20 +133,8 @@ public struct Cleaner: Sendable {
         kept.append(move)
       }
     }
-    if kept.contains(where: isInTrash) { batches.append(Batch(date: last.date, moves: kept)) }
+    if !kept.isEmpty { batches.append(Batch(date: last.date, moves: kept)) }
     try history.save(batches)
     return result
-  }
-
-  private func isInTrash(_ move: Move) -> Bool {
-    FileManager.default.fileExists(atPath: move.trashed.path)
-  }
-
-  private func blocked(_ move: Move) -> String? {
-    if !isInTrash(move) { return "is no longer in the Trash" }
-    if FileManager.default.fileExists(atPath: move.from.path) {
-      return "exists again at \(printable(move.from.path)); the old copy stays in the Trash"
-    }
-    return nil
   }
 }

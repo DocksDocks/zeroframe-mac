@@ -5,6 +5,8 @@ recommends what to change, and does it when you select the button. You can undo 
 
 It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) for Windows 11.
 
+![The Overview page of Zeroframe with one recommendation](docs/overview.png)
+
 ## Safety
 
 - **It never deletes.** `clean` moves folders to the Trash. `undo` puts the last cleanup back
@@ -13,8 +15,8 @@ It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) fo
 - **It never needs a password** or administrator rights.
 - **It cleans only a fixed list** of folders in your home folder. The list is one readable file:
   [`Catalog.swift`](Sources/ZeroframeKit/Catalog.swift).
-- **It skips a folder** that is in use, belongs to another user, is on another disk, or goes
-  through a symbolic link.
+- **It skips a folder** that belongs to another user, is on another disk, or goes through a symbolic
+  link. It also skips a folder while a program runs from it, works in it, or has a file open in it.
 
 > [!WARNING]
 > Criminals publish fake Mac cleaners and fake "free up disk space" guides that ask you to paste
@@ -67,12 +69,14 @@ command). macOS then asks for your permission.
 
 ### What `clean` can move
 
-- **Without a name:** caches of npm, Bun, Yarn, pip, CocoaPods, Gradle, Playwright, Homebrew,
-  Xcode, Chrome, Spotify, Discord, Slack, and Visual Studio Code.
-- **Only when you name it:** AI models and Android emulators. The data in an emulator does not come
-  back, and `scan` tells you that.
-- **Never:** uv, pnpm, Docker, and simulator data. Their own tools must clean them. `scan` shows the
-  command for you to run.
+- **Without a name:** caches that come back by themselves.
+  - Packages and builds: npm, Bun, Yarn, pip, CocoaPods, Gradle, Cargo, Go, Swift, Composer, Electron,
+    Homebrew, and Xcode.
+  - Apps: Chrome, Edge, Brave, Firefox, Arc, Spotify, Discord, Slack, and Visual Studio Code.
+- **Only when you name it:** AI models, Playwright and Puppeteer browsers, Android emulators, and Xcode
+  archives. Some of this data does not come back, and `scan` tells you which.
+- **Never:** data of uv, pnpm, npx, Go modules, Cypress, Docker, and simulators. Their own tools must
+  clean it. `scan` shows the command for you to run.
 
 The space becomes free when you empty the Trash.
 

@@ -41,7 +41,8 @@ private final class PrivacyList: Sendable {
   private func model(_ test: TestHome, _ list: PrivacyList = PrivacyList()) async throws -> Model {
     try test.write("projects/app/.git/HEAD")
     try test.write("Pictures/photo")
-    try test.write(".npm/_cacache/index")
+    try test.write(
+      ".npm/_cacache/index", String(repeating: "x", count: Int(Model.smallestCleanup)))
     try test.write(".cache/huggingface/hub/model")
     let model = Model(
       engine: Engine(
@@ -68,6 +69,15 @@ private final class PrivacyList: Sendable {
     #expect(test.exists(".npm/_cacache/index"))
     #expect(model.excluded.isEmpty)
     #expect(model.suggested.map(\.url.lastPathComponent) == ["projects"])
+  }
+
+  @Test func aTinyCacheIsNotRecommended() async throws {
+    let test = try TestHome()
+    try test.write(".npm/_cacache/index")
+    let model = Model(engine: Engine(home: test.home, usage: .idle, trash: test.trash))
+    await model.scan()
+    #expect(model.safe.map(\.item.id) == ["npm"])
+    #expect(model.recommended.isEmpty)
   }
 
   @Test func aRefusedFolderIsReportedAndDoesNotStopTheCleanup() async throws {

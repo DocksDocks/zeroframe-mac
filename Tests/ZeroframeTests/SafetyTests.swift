@@ -63,7 +63,8 @@ import Testing
   @Test func cleanWithoutNamesLeavesDataThatNeedsADecision() {
     let ids = Set(Command.selection([]).map(\.id))
     #expect(ids.contains("npm"))
-    #expect(ids.isDisjoint(with: ["android-emulators", "huggingface", "llama-cpp"]))
+    #expect(
+      ids.isDisjoint(with: ["android-emulators", "huggingface", "playwright", "xcode-archives"]))
     #expect(Command.selection(["huggingface"]).map(\.id) == ["huggingface"])
   }
 }
@@ -80,6 +81,23 @@ import Testing
       Issue.record("An open file did not block the cleanup.")
       return
     }
+  }
+
+  @Test(arguments: [true, false])
+  func findsAProcessThatRunsFromOrWorksInTheFolder(runsFromIt: Bool) throws {
+    let test = try TestHome()
+    let folder = try test.write(".npm/_cacache/index").deletingLastPathComponent()
+    let copy = folder.appendingPathComponent("tool")
+    try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: copy)
+    let process = Process()
+    process.executableURL = runsFromIt ? copy : URL(fileURLWithPath: "/bin/sleep")
+    process.currentDirectoryURL = runsFromIt ? URL(fileURLWithPath: "/") : folder
+    process.arguments = ["30"]
+    try process.run()
+    defer { process.terminate() }
+    let usage = UsageProbe(runningApp: { _ in nil }, openFiles: UsageProbe.system.openFiles)
+    let finding = try #require(Scanner(home: test.home, usage: usage).scan([item("npm")]).first)
+    #expect(finding.refusal == .inUse(runsFromIt ? "tool" : "sleep"))
   }
 
   @Test func aFileInANeighbourFolderDoesNotBlock() throws {

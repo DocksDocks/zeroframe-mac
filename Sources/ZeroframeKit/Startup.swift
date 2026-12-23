@@ -28,15 +28,16 @@ public struct StartupItem: Sendable {
   public let program: String?
   public let signer: Signer?
   public let runsScript: Bool
-  /// Changes when the item or a file that it names changes.
-  let fingerprint: String
+  /// Changes when the item or a file that it names changes. Nil when nobody
+  /// has to look at the item.
+  let fingerprint: String?
   /// True when the user marked exactly this version as known.
   public let isKnown: Bool
 
   /// Worth a look by a person. It does not mean that the item is harmful.
-  public var needsReview: Bool { !isKnown && isUnclear }
+  public var needsReview: Bool { fingerprint != nil && !isKnown }
 
-  private var isUnclear: Bool {
+  static func isUnclear(_ signer: Signer?, runsScript: Bool) -> Bool {
     switch signer {
     case nil, .developer: false
     case .apple: runsScript
@@ -79,11 +80,14 @@ public struct StartupReport: Sendable {
   func item(_ file: URL, known: [String: String] = [:]) -> StartupItem {
     let command = Self.command(in: file)
     let program = command.first.map { URL(fileURLWithPath: $0) }
-    let fingerprint = KnownStartup.fingerprint(of: file, naming: command)
+    let signer = program.map(sign)
+    let runsScript = program.map { Self.interpreters.contains($0.lastPathComponent) } ?? false
+    let fingerprint =
+      StartupItem.isUnclear(signer, runsScript: runsScript)
+      ? KnownStartup.fingerprint(of: file, naming: command) : nil
     return StartupItem(
-      file: file, program: command.first, signer: program.map(sign),
-      runsScript: program.map { Self.interpreters.contains($0.lastPathComponent) } ?? false,
-      fingerprint: fingerprint, isKnown: known[file.path] == fingerprint)
+      file: file, program: command.first, signer: signer, runsScript: runsScript,
+      fingerprint: fingerprint, isKnown: fingerprint != nil && known[file.path] == fingerprint)
   }
 
   /// The program that starts, then its arguments. `launchd` prefers `Program`

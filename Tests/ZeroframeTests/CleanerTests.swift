@@ -80,14 +80,18 @@ import Testing
     #expect(test.text(Self.npm) == "old")
   }
 
-  @Test func anEmptiedTrashEndsTheUndoOnce() throws {
+  @Test func undoNeverPutsBackAnotherFolderWithTheSameNameInTheTrash() throws {
     let test = try TestHome()
+    try test.write(Self.bun)
     try test.write(Self.npm)
     let cleaner = test.cleaner()
-    let moved = try cleaner.clean([item("npm")]).moved
-    try FileManager.default.removeItem(at: try #require(moved.first).trashed)
+    _ = try cleaner.clean([item("bun")])
+    let trashed = try #require(try cleaner.clean([item("npm")]).moved.first).trashed
+    try FileManager.default.removeItem(at: trashed)
+    try FileManager.default.createDirectory(at: trashed, withIntermediateDirectories: true)
 
-    #expect(try cleaner.undo().skipped.map(\.item) == ["npm"])
-    #expect(try cleaner.undo().skipped.isEmpty)
+    #expect(try cleaner.undo().moved.map(\.item) == ["bun"])
+    #expect(try cleaner.undo().moved.isEmpty)
+    #expect(!test.exists(".npm/_cacache"))
   }
 }

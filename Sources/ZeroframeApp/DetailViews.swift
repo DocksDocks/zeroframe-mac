@@ -48,6 +48,10 @@ struct CleanupView: View {
     ActionBar {
       if !model.undoable.isEmpty {
         Button("Put Last Cleanup Back") { Task { await model.undo() } }
+        Button("Open Trash") {
+          NSWorkspace.shared.open(model.engine.home.appendingPathComponent(".Trash"))
+        }
+        .help("Empty the Trash in the Finder to free the space")
       }
       Spacer()
       Button("Move \(model.selected.reduce(0) { $0 + $1.bytes }.bytes) to Trash") {

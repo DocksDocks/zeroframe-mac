@@ -92,7 +92,7 @@ struct MainView: View {
   private func badge(for page: Page) -> Int {
     switch page {
     case .overview: 0
-    case .cleanup: model.safe.count
+    case .cleanup: model.recommended.count
     case .spotlight: model.suggested.count
     case .startup: model.startupToReview.count
     }
