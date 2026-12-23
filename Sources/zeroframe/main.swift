@@ -24,7 +24,7 @@ let help = """
         --yes                         Do not ask
     zeroframe include <folder ...>    Let Spotlight search the folders again
     zeroframe startup                 Show what starts by itself and who made it
-    zeroframe system                  Show macOS settings and what its services cost
+    zeroframe system                  Show switches for a faster and calmer macOS
     zeroframe system <name> on|off    Change a setting; off brings your former value back
     zeroframe display                 Show the displays
     zeroframe display on              Turn the built-in display on, and keep it on
@@ -227,21 +227,12 @@ func startup() {
 func showSystem() {
   let settings = SystemSettings(home: home)
   for group in SystemSetting.Group.allCases {
-    print("\(group.rawValue)\n")
+    print("\n\(group.rawValue)\n")
     for setting in SystemSettings.all where setting.group == group {
       print(
         column(settings.isOn(setting) ? "on" : "off", sizeWidth), column(setting.id, nameWidth),
         setting.name)
     }
-    print("")
-  }
-  print("Services of macOS since the last start: processor time, memory\n")
-  for cost in BackgroundReport().costs() {
-    let time = Duration.seconds(cost.processorTime)
-      .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow))
-    print(
-      rightColumn(time, sizeWidth), rightColumn(size(cost.memory), sizeWidth), " ",
-      cost.topic.name)
   }
 }
 

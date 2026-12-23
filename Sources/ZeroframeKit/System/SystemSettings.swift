@@ -175,14 +175,33 @@ extension SystemSettings {
   ]
 }
 
-/// A page of System Settings for a switch that only a person may use.
-public enum SettingsPage: String, Sendable {
-  case siri = "com.apple.Siri-Settings.extension"
-  case spotlight = "com.apple.Spotlight-Settings.extension"
-  case animations = "com.apple.Accessibility-Settings.extension?AX_FEATURE_DISPLAY"
-  case analytics = "com.apple.settings.PrivacySecurity.extension?Privacy_Analytics"
-  case gameCenter = "com.apple.Game-Center-Settings.extension"
-  case screenTime = "com.apple.Screen-Time-Settings.extension"
+/// A switch in System Settings that macOS protects against other programs.
+public struct ManualSetting: Identifiable, Sendable {
+  public let name: String
+  /// The way to the switch, with the names that System Settings shows.
+  public let place: String
+  let page: String
 
-  public var url: URL { URL(string: "x-apple.systempreferences:\(rawValue)")! }
+  public var id: String { name }
+  public var url: URL { URL(string: "x-apple.systempreferences:\(page)")! }
+
+  public static let all: [ManualSetting] = [
+    ManualSetting(
+      name: "Less movement on the screen",
+      place: "Accessibility > Motion. Turn on “Reduce motion”.",
+      page: "com.apple.Accessibility-Settings.extension?AX_REDUCE_MOTION"),
+    ManualSetting(
+      name: "Plain menus and bars without transparency",
+      place: "Accessibility > Display. Turn on “Reduce transparency”.",
+      page: "com.apple.Accessibility-Settings.extension?AX_REDUCE_TRANSPARENCY"),
+    ManualSetting(
+      name: "No Siri or Apple Intelligence",
+      place: "Apple Intelligence & Siri. Turn off what you do not use.",
+      page: "com.apple.Siri-Settings.extension"),
+    ManualSetting(
+      name: "No usage data for Apple",
+      place:
+        "Privacy & Security > Analytics & Improvements. Turn off what you do not want to share.",
+      page: "com.apple.settings.PrivacySecurity.extension?Privacy_Analytics"),
+  ]
 }

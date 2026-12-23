@@ -7,7 +7,8 @@
 - Only `SpotlightExclusions.swift` and `Display/DisplaySystem.swift` may use private macOS functions.
 - Before you add a `SystemSetting`, make sure that a program of the current macOS contains its key: search the
   dyld cache with `rg -a`. Many lists on the internet contain dead keys. Do not stop or disable services.
-- A `ServiceTopic` counts only programs of Apple. Other apps use the same names.
+- After a change to a `ManualSetting`, open its address and compare the page with the text. The addresses
+  are not documented by Apple.
 - Read `docs/display.md` before you change `Display/`. A mistake there can leave a Mac without a picture.
   Test with the simulated `Desk`. Change real displays only while the user sits at the Mac and agreed.
 - A check that starts by itself must not touch a place that makes macOS ask the user (`guarded` in

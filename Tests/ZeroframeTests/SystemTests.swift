@@ -114,26 +114,6 @@ private func setting(_ id: String) -> SystemSetting {
   }
 }
 
-@Suite struct BackgroundReportTests {
-  @Test func countsOnlyServicesOfApple() {
-    let report = BackgroundReport(processes: {
-      [
-        .init(path: "/Applications/Parsec.app/Contents/MacOS/parsecd", processorTime: 9, memory: 9),
-        .init(
-          path: "/System/Library/PrivateFrameworks/CoreParsec.framework/parsecd", processorTime: 1,
-          memory: 10),
-        .init(path: "/usr/libexec/duetexpertd", processorTime: 2, memory: 20),
-        .init(path: "/usr/libexec/assistantd", processorTime: 5, memory: 1),
-        .init(path: "/usr/libexec/something-else", processorTime: 50, memory: 50),
-      ]
-    })
-    let costs = report.costs()
-    #expect(costs.map(\.topic.id) == ["siri", "predictions"])
-    #expect(costs.map(\.processorTime) == [5, 3])
-    #expect(costs.map(\.memory) == [1, 30])
-  }
-}
-
 @Suite struct SystemStorageTests {
   @Test func addsOnlyFoldersWithTheRightName() throws {
     let test = try TestHome()

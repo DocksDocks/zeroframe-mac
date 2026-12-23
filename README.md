@@ -58,7 +58,7 @@ app and move it to the Trash.
 | Projects | Shows build folders of your projects. Selects all that you did not change for a week, a month, or longer |
 | Spotlight | Excludes folders from the Spotlight index. **Search Again** undoes it |
 | Startup | Shows what starts by itself and who signed it. **Mark as Known** hides what you trust |
-| System | Switches for a faster, calmer, and more private macOS. Shows what the services of macOS cost |
+| System | Switches for a faster, calmer, and more private macOS |
 | Display | Turns the built-in display off while you use an external one, and lowers the resolution for games |
 
 ## Commands
@@ -79,7 +79,7 @@ app and move it to the Trash.
 | `zeroframe exclude` | Excludes the developer folders, or the folders that you name, from Spotlight | A setting |
 | `zeroframe include ~/projects` | Lets Spotlight search a folder again | A setting |
 | `zeroframe startup` | Shows what starts by itself and who signed it | Nothing |
-| `zeroframe system` | Shows the settings of macOS, and what its services cost | Nothing |
+| `zeroframe system` | Shows the switches for a faster and calmer macOS | Nothing |
 | `zeroframe system widgets on` | Changes a setting. `off` brings your former value back | A setting |
 | `zeroframe display` | Shows the displays | Nothing |
 | `zeroframe display on` | Turns the built-in display on, and keeps it on | A setting |
@@ -100,7 +100,8 @@ command). macOS then asks for your permission.
   you which.
 - **Never:** data of uv, pnpm, npx, Go modules, Cypress, Docker, and simulators, installers of macOS, and
   the models of Apple Intelligence. `scan` shows their size, and the command or the way to remove them.
-  Simulator systems are often the largest part: on one Mac, they used 34 GB, and nobody needed them.
+  Simulator systems are often the largest part: on one Mac, they used 34 GB, and nobody needed them. The
+  tool of Apple sometimes leaves the files of a system behind. Then only the Recovery mode can remove them.
 
 The space becomes free when you empty the Trash.
 
@@ -145,18 +146,16 @@ also happens after an update of the program. The mark does not cover other files
 ![The System page of Zeroframe](docs/system.png)
 
 The switches change only settings that belong to your user, so they need no password. All of them are
-settings that the programs of macOS 26 know. Some of them are not in System Settings.
+settings that the programs of macOS 26 know. Some of them are not in System Settings. macOS protects a few
+more, such as **Reduce motion**. For these, the page opens the right place in System Settings.
 
-The page also shows what the services of macOS really used since the last start, for example Siri,
-predictions, or the analysis of your photos. On the Mac of the developer, all of them together used 2 % of
-one processor core and 0.6 GB of memory.
-
-**Zeroframe does not stop these services by force.** With System Integrity Protection, macOS turns
-them on again at each restart, and starts many of them again within seconds. Other tools use a permanent
-administrator service against that, or turn this protection off. We think that this costs more than it
-gives. If you want it anyway, read [mac-os-debloat](https://github.com/OleksandrKrupko/mac-os-debloat),
-which explains the effects well. [RemoveMacAI](https://github.com/omlahore/RemoveMacAI) can remove the
-models of Apple Intelligence. We learned from both projects, but we did not check their code.
+**Zeroframe does not disable the services of macOS**, such as Siri or the analysis of your photos. On the
+Mac of the developer, the optional services together used 2 % of one processor core and 0.6 GB of memory.
+With System Integrity Protection, macOS also turns them on again at each restart. Other tools use a
+permanent administrator service against that, or turn this protection off. If you want it anyway, read
+[mac-os-debloat](https://github.com/OleksandrKrupko/mac-os-debloat).
+[RemoveMacAI](https://github.com/omlahore/RemoveMacAI) can remove the models of Apple Intelligence. We
+learned from both projects, but we did not check their code.
 
 ### Zeroframe Display
 
