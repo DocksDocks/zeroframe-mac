@@ -4,7 +4,9 @@
   Run them on your Mac. Do not add a GitHub Actions workflow.
 - Do not add a delete, a network call, a child process, a dependency, or administrator rights.
   The README promises that zeroframe has none of them.
-- `SpotlightExclusions.swift` is the only file that may use private macOS functions.
+- Only `SpotlightExclusions.swift` and `Display/DisplaySystem.swift` may use private macOS functions.
+- Read `docs/display.md` before you change `Display/`. A mistake there can leave a Mac without a picture.
+  Test with the simulated `Desk`. Change real displays only while the user sits at the Mac and agreed.
 - A check that starts by itself must not touch a place that makes macOS ask the user (`guarded` in
   `HomeFolders.swift`, `Library/Containers`, network disks). Even a Spotlight count there causes the
   question. After a change to a check, open the app and make sure that macOS asks nothing.

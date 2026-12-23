@@ -1,0 +1,309 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import ZeroframeKit
+
+/// Displays that exist only in a test.
+@MainActor
+private final class Desk {
+  static let native = mode(1512, 982, scale: 2, 120)
+  static let small = mode(1920, 1200, scale: 1, 120)
+  static let laptop: CGDirectDisplayID = 1
+  static let monitor: CGDirectDisplayID = 2
+
+  var isOn: [CGDirectDisplayID: Bool] = [laptop: true]
+  var modes: [CGDirectDisplayID: DisplayMode] = [
+    laptop: native, monitor: mode(1920, 1080, scale: 1, 60),
+  ]
+  var lidIsClosed: Bool? = false
+  var sessionIsActive = true
+  var rival: String?
+  var gameIsRunning = false
+  var refusesToTurnOn = false
+  /// The empty entry that macOS adds without a real display.
+  var hasEmptyEntry = false
+  private(set) var changes: [String] = []
+
+  static func mode(_ width: Int, _ height: Int, scale: Int, _ rate: Double) -> DisplayMode {
+    DisplayMode(
+      width: width, height: height, pixelWidth: width * scale, pixelHeight: height * scale,
+      refreshRate: rate)
+  }
+
+  var system: DisplaySystem {
+    DisplaySystem(
+      displays: { [self] in
+        var list = isOn.keys.sorted().map { id in
+          Display(
+            id: id, key: "display-\(id)", name: "", isBuiltIn: id == Self.laptop,
+            isOn: isOn[id] == true, isOnline: isOn[id] == true || id == Self.monitor,
+            sleeps: false, isReal: true, mode: modes[id])
+        }
+        if hasEmptyEntry {
+          list.append(
+            Display(
+              id: 9, key: "0-0-0", name: "", isBuiltIn: false, isOn: true, isOnline: true,
+              sleeps: false, isReal: false, mode: nil))
+        }
+        return list
+      },
+      turn: { [self] id, on in
+        if on, refusesToTurnOn { throw DisplayError(text: "refused") }
+        isOn[id] = on
+        changes.append("\(id) \(on ? "on" : "off")")
+      },
+      modes: { id in
+        id == Self.laptop
+          ? [Self.native, Self.small]
+          : [60, 144].map { Self.mode(1920, 1080, scale: 1, $0) }
+      },
+      setMode: { [self] id, mode in modes[id] = mode },
+      lidIsClosed: { [self] in lidIsClosed }, sessionIsActive: { [self] in sessionIsActive },
+      rival: { [self] in rival }, gameIsRunning: { [self] in gameIsRunning })
+  }
+
+  func controller(_ test: TestHome) -> DisplayController {
+    let controller = DisplayController(home: test.home, system: system)
+    controller.setTurnsOffBuiltIn(true)
+    controller.setIsOn(true)
+    return controller
+  }
+}
+
+@Suite struct DisplayPolicyTests {
+  @Test(
+    arguments: [
+      // An external display shows a picture.
+      (
+        DisplayState(externalIsOn: true, externalIsConnected: true, lidIsClosed: false),
+        .turnBuiltInOff
+      ),
+      // Every doubt keeps the built-in display on.
+      (DisplayState(lidIsClosed: false), nil),
+      (DisplayState(externalIsOn: true, externalIsConnected: true, lidIsClosed: true), nil),
+      (DisplayState(externalIsOn: true, externalIsConnected: true, lidIsClosed: nil), nil),
+      (
+        DisplayState(
+          externalIsOn: true, externalIsConnected: true, lidIsClosed: false, sessionIsActive: false),
+        nil
+      ),
+      (
+        DisplayState(
+          externalIsOn: true, externalIsConnected: true, displaysSleep: true, lidIsClosed: false),
+        nil
+      ),
+      // The last display is gone, or the lock screen can follow.
+      (DisplayState(builtInIsOn: false, displaysSleep: true, lidIsClosed: false), .turnBuiltInOn),
+      (
+        DisplayState(
+          builtInIsOn: false, externalIsOn: true, externalIsConnected: true, lidIsClosed: false,
+          sessionIsActive: false), .turnBuiltInOn
+      ),
+      // An external display that sleeps is still there.
+      (DisplayState(builtInIsOn: false, externalIsConnected: true, lidIsClosed: false), nil),
+      (DisplayState(builtInIsAttached: false, builtInIsOn: false, lidIsClosed: true), nil),
+    ] as [(DisplayState, DisplayAction?)])
+  func turnsTheBuiltInDisplayOffOnlyWhenItCanComeBack(state: DisplayState, action: DisplayAction?) {
+    #expect(DisplayPolicy.action(for: state, turnsOffBuiltIn: true) == action)
+    if action == .turnBuiltInOff {
+      #expect(DisplayPolicy.action(for: state, turnsOffBuiltIn: false) == nil)
+    }
+  }
+}
+
+@MainActor @Suite struct DisplayControllerTests {
+  @Test func followsTheExternalDisplayAndRestoresAtTheEnd() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    let controller = desk.controller(test)
+    #expect(desk.changes.isEmpty)
+
+    desk.isOn[Desk.monitor] = true
+    controller.evaluate()
+    #expect(desk.changes == ["1 off"])
+    #expect(controller.displays.map(\.isOn) == [true, false])
+
+    desk.isOn[Desk.monitor] = nil
+    controller.evaluate()
+    #expect(desk.changes == ["1 off", "1 on"])
+
+    desk.isOn[Desk.monitor] = true
+    controller.evaluate()
+    controller.stop()
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
+  @Test func anEmptyEntryIsNoReasonToTurnTheBuiltInDisplayOff() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.hasEmptyEntry = true
+    let controller = desk.controller(test)
+    controller.evaluate()
+    #expect(desk.changes.isEmpty)
+    #expect(controller.problem == nil)
+    #expect(controller.displays.count == 1)
+  }
+
+  @Test func bringsBackADisplayThatWasOffBeforeACrash() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn = [Desk.laptop: false, Desk.monitor: true]
+    let controller = desk.controller(test)
+    #expect(desk.changes.isEmpty)
+    controller.stop()
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
+  @Test func turningTheSettingOffBringsTheDisplayBack() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = desk.controller(test)
+    #expect(desk.isOn[Desk.laptop] == false)
+    controller.setTurnsOffBuiltIn(false)
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
+  @Test func theLastDisplayCannotBeTurnedOff() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = desk.controller(test)
+    controller.turnExternal(Desk.monitor, on: false)
+    #expect(desk.isOn[Desk.monitor] == true)
+    #expect(controller.problem != nil)
+  }
+
+  @Test func reportsAFailedRestoreAndTriesAgain() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = desk.controller(test)
+    desk.isOn[Desk.monitor] = nil
+    desk.refusesToTurnOn = true
+    controller.evaluate()
+    #expect(controller.problem == "refused")
+    desk.refusesToTurnOn = false
+    controller.evaluate()
+    #expect(controller.problem == nil)
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
+  @Test func aRescueKeepsTheBuiltInDisplayOnInTheRunningApp() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let app = desk.controller(test)
+    #expect(desk.isOn[Desk.laptop] == false)
+    DisplayController(home: test.home, system: desk.system).rescue()
+    app.evaluate()
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
+  @Test func leavesTheDisplaysToAnotherDisplayApp() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    desk.rival = "BetterDisplay"
+    let controller = desk.controller(test)
+    #expect(controller.problem?.contains("BetterDisplay") == true)
+    desk.isOn[Desk.laptop] = false
+    controller.stop()
+    #expect(desk.changes.isEmpty)
+  }
+
+  @Test func aDamagedSettingsFileTurnsNothingOff() throws {
+    let test = try TestHome()
+    try test.write("Library/Application Support/Zeroframe/display.json", "{ broken")
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = DisplayController(home: test.home, system: desk.system)
+    controller.start()
+    #expect(desk.changes.isEmpty)
+  }
+
+  @Test func aKeptModeComesBackAfterAReconnectAndARejectedOneDoesNot() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = desk.controller(test)
+    let slow = Desk.mode(1920, 1080, scale: 1, 60)
+    let fast = Desk.mode(1920, 1080, scale: 1, 144)
+    func monitor() throws -> Display { try #require(controller.displays.first { !$0.isBuiltIn }) }
+
+    controller.tryMode(fast, on: try monitor())
+    #expect(desk.modes[Desk.monitor] == fast)
+    controller.endTrial(keeping: false)
+    #expect(desk.modes[Desk.monitor] == slow)
+
+    controller.tryMode(fast, on: try monitor())
+    controller.endTrial(keeping: true)
+    desk.modes[Desk.monitor] = slow
+    controller.displayConnected(Desk.monitor)
+    controller.evaluate()
+    #expect(desk.modes[Desk.monitor] == fast)
+  }
+}
+
+@MainActor @Suite struct GamingTests {
+  @Test func lowersTheResolutionAndBringsItBack() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    let controller = desk.controller(test)
+    let laptop = try #require(controller.displays.first)
+    controller.setGaming(true)
+    #expect(!controller.gamingIsOn)
+
+    controller.setGamingMode(Desk.small, of: laptop)
+    controller.setGaming(true)
+    #expect(desk.modes[Desk.laptop] == Desk.small)
+    #expect(controller.trial?.isForGames == true)
+    controller.endTrial(keeping: false)
+    #expect(desk.modes[Desk.laptop] == Desk.native)
+    #expect(!controller.gamingIsOn)
+
+    controller.setGaming(true)
+    controller.endTrial(keeping: true)
+    #expect(controller.gamingIsOn)
+    controller.stop()
+    #expect(desk.modes[Desk.laptop] == Desk.native)
+  }
+
+  @Test func followsGamesOnlyWithAModeThatTheUserKept() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    let controller = desk.controller(test)
+    controller.setGamingMode(Desk.small, of: try #require(controller.displays.first))
+    controller.setFollowsGames(true)
+    desk.gameIsRunning = true
+    controller.gamesChanged()
+    #expect(desk.modes[Desk.laptop] == Desk.native)
+
+    controller.setGaming(true)
+    controller.endTrial(keeping: true)
+    desk.gameIsRunning = false
+    controller.gamesChanged()
+    #expect(desk.modes[Desk.laptop] == Desk.native)
+    desk.gameIsRunning = true
+    controller.gamesChanged()
+    #expect(desk.modes[Desk.laptop] == Desk.small)
+
+    controller.setGaming(false)
+    controller.gamesChanged()
+    #expect(!controller.gamingIsOn)
+  }
+
+  @Test func offersFewerPixelsInTheSameShape() {
+    let current = Desk.native
+    let modes = [
+      Desk.mode(960, 600, scale: 2, 120), Desk.mode(1920, 1200, scale: 1, 60), Desk.small,
+      Desk.mode(1024, 665, scale: 2, 120), Desk.mode(1600, 1200, scale: 1, 120),
+      Desk.mode(1024, 640, scale: 1, 120), Desk.mode(1800, 1169, scale: 2, 120), current,
+    ]
+    #expect(
+      DisplayModes.gaming(for: current, in: modes) == [
+        Desk.small, Desk.mode(1024, 665, scale: 2, 120),
+      ])
+  }
+}

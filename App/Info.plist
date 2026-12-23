@@ -23,7 +23,7 @@
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.utilities</string>
   <key>LSMinimumSystemVersion</key>
-  <string>14.0</string>
+  <string>15.0</string>
   <key>NSDesktopFolderUsageDescription</key>
   <string>Zeroframe looks for project folders that fill the Spotlight index. It does not open your files.</string>
   <key>NSDocumentsFolderUsageDescription</key>

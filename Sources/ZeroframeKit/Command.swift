@@ -9,6 +9,7 @@ public enum Command: Equatable, Sendable {
   case exclude(folders: [String], yes: Bool)
   case include(folders: [String])
   case startup
+  case display(rescue: Bool)
   case help
   case version
 }
@@ -54,6 +55,7 @@ extension Command {
       guard !folders.isEmpty else { throw UsageError(text: "Name the folder to include.") }
       self = .include(folders: folders)
     case "startup": self = .startup
+    case "display": self = .display(rescue: rest.take("on"))
     case "help", "--help", "-h": self = .help
     case "version", "--version": self = .version
     default: throw UsageError(text: "Unknown command: \(printable(name))")

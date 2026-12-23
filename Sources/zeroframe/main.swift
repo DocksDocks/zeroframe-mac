@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import ZeroframeKit
 
-let version = "0.4.0"
+let version = "0.5.0"
 let help = """
   zeroframe \(version): careful cleanup for macOS
 
@@ -24,6 +24,8 @@ let help = """
         --yes                         Do not ask
     zeroframe include <folder ...>    Let Spotlight search the folders again
     zeroframe startup                 Show what starts by itself and who made it
+    zeroframe display                 Show the displays
+    zeroframe display on              Turn the built-in display on, and keep it on
 
   It never deletes, never uses the network, and never needs a password.
   """
@@ -217,6 +219,21 @@ func startup() {
   print("\nCHECK means that a person should look. It does not mean that the item is harmful.")
 }
 
+@MainActor
+func display(rescue: Bool) {
+  let controller = DisplayController(home: home)
+  if rescue { controller.rescue() } else { controller.refresh() }
+  for display in controller.displays {
+    let mode = display.mode.map {
+      "\($0.pixelWidth) x \($0.pixelHeight), \($0.refreshRate.formatted()) Hz"
+    }
+    print(
+      column(display.isOn ? "on" : "off", sizeWidth), column(printable(display.name), nameWidth),
+      display.isOn ? mode ?? "" : "")
+  }
+  if let problem = controller.problem { fail(problem, code: EXIT_FAILURE) }
+}
+
 guard geteuid() != 0 else {
   fail("Run zeroframe without sudo. It needs no administrator rights.", code: EX_USAGE)
 }
@@ -234,6 +251,7 @@ do {
   case .exclude(let folders, let yes): exclude(folders, yes: yes)
   case .include(let folders): setExclusion(of: folders.map(folder), excluded: false)
   case .startup: startup()
+  case .display(let rescue): display(rescue: rescue)
   case .help: print(help)
   case .version: print(version)
   }

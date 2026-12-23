@@ -1,16 +1,26 @@
 import SwiftUI
+import ZeroframeKit
 
 @main
 struct ZeroframeApp: App {
+  static let mainWindow = "main"
+
+  @NSApplicationDelegateAdaptor private var delegate: AppDelegate
   @State private var model = Model()
 
   var body: some Scene {
-    Window("Zeroframe", id: "main") {
-      MainView(model: model)
+    Window("Zeroframe", id: Self.mainWindow) {
+      MainView(model: model, display: delegate.display, loginStart: delegate.loginStart)
         .frame(minWidth: 780, minHeight: 520)
-        .task { await model.scan() }
+        .task { if model.findings == nil { await model.scan() } }
+        .onAppear { NSApp.setActivationPolicy(.regular) }
+        .onDisappear {
+          if delegate.display.settings.isOn { NSApp.setActivationPolicy(.accessory) }
+        }
     }
-    .defaultSize(width: 920, height: 640)
+    .defaultSize(width: 920, height: 680)
+    .defaultLaunchBehavior(AppDelegate.startsInBackground ? .suppressed : .presented)
+    .restorationBehavior(.disabled)
     .commands {
       CommandGroup(after: .toolbar) {
         Button("Check Again") { Task { await model.scan() } }
@@ -18,6 +28,13 @@ struct ZeroframeApp: App {
           .disabled(model.isScanning || model.isWorking)
       }
     }
+
+    MenuBarExtra(isInserted: .constant(delegate.display.settings.isOn)) {
+      DisplayWidget(display: delegate.display) { delegate.openMainWindow?() }
+    } label: {
+      DisplayIcon(delegate: delegate)
+    }
+    .menuBarExtraStyle(.window)
   }
 }
 
@@ -27,6 +44,7 @@ enum Page: String, CaseIterable, Identifiable {
   case projects = "Projects"
   case spotlight = "Spotlight"
   case startup = "Startup"
+  case display = "Display"
 
   var id: Self { self }
 
@@ -37,12 +55,15 @@ enum Page: String, CaseIterable, Identifiable {
     case .projects: "hammer"
     case .spotlight: "magnifyingglass"
     case .startup: "power"
+    case .display: "display.2"
     }
   }
 }
 
 struct MainView: View {
   @Bindable var model: Model
+  let display: DisplayController
+  let loginStart: LoginStart
   @State var page: Page = .overview
 
   var body: some View {
@@ -59,6 +80,7 @@ struct MainView: View {
         case .projects: ProjectsView(model: model)
         case .spotlight: SpotlightView(model: model)
         case .startup: StartupView(model: model)
+        case .display: DisplayPage(display: display, loginStart: loginStart)
         }
       }
       .navigationTitle(page.rawValue)
@@ -94,7 +116,7 @@ struct MainView: View {
 
   private func badge(for page: Page) -> Int {
     switch page {
-    case .overview, .projects: 0
+    case .overview, .projects, .display: 0
     case .cleanup: model.recommended.count
     case .spotlight: model.suggested.count
     case .startup: model.startupToReview.count
