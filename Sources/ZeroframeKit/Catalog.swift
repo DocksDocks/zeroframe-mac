@@ -34,8 +34,16 @@ public struct CatalogItem: Sendable {
 /// A cache whose owner says that only its own command may change it.
 /// Zeroframe shows the size and the command, and never runs it.
 public struct OwnerCommand: Sendable {
+  enum Place: Sendable {
+    /// Relative to the home folder.
+    case folder(String)
+    /// The bundle identifier of an app whose data macOS guards. A look at its
+    /// size would make macOS ask the user, so the size stays unknown.
+    case app(String)
+  }
+
   public let name: String
-  public let path: String
+  let place: Place
   public let command: String
 }
 
@@ -106,19 +114,19 @@ public enum Catalog {
       "android-emulators", "Android emulators and their data", tier: .review,
       paths: [".android/avd"], bundleIDs: ["com.google.android.studio"],
       comesBack: "you create the emulators again; their data does not come back"),
-    CatalogItem(
-      "docker", "Docker images, containers and databases", tier: .review,
-      paths: ["Library/Containers/com.docker.docker/Data/vms"],
-      bundleIDs: ["com.docker.docker"],
-      comesBack: "images download again; databases in volumes do not come back"),
   ]
 
   public static let ownerCommands: [OwnerCommand] = [
-    OwnerCommand(name: "uv cache", path: ".cache/uv", command: "uv cache clean"),
-    OwnerCommand(name: "pnpm store", path: "Library/pnpm/store", command: "pnpm store prune"),
+    OwnerCommand(name: "uv cache", place: .folder(".cache/uv"), command: "uv cache clean"),
     OwnerCommand(
-      name: "iPhone and iPad simulators", path: "Library/Developer/CoreSimulator/Devices",
+      name: "pnpm store", place: .folder("Library/pnpm/store"), command: "pnpm store prune"),
+    OwnerCommand(
+      name: "iPhone and iPad simulators",
+      place: .folder("Library/Developer/CoreSimulator/Devices"),
       command: "xcrun simctl delete unavailable"),
+    OwnerCommand(
+      name: "Unused Docker images and containers", place: .app("com.docker.docker"),
+      command: "docker system prune --all"),
   ]
 
   /// Electron apps keep these rebuildable folders beside settings and logins.

@@ -1,11 +1,13 @@
 import Foundation
 import Testing
+import os
 
 @testable import ZeroframeKit
 
 @Suite struct SpotlightTests {
-  @Test func suggestsToolFoldersAlsoInsideTheHiddenLibrary() throws {
+  @Test func findsDeveloperFoldersAndAsksForPersonalOnesOnlyOnRequest() throws {
     let test = try TestHome()
+    try test.write("Library/Mobile Documents/note")
     try test.write("Library/pnpm/store/file")
     try test.write("Library/Application Support/app/file")
     try test.write("work/client/app/.git/HEAD")
@@ -17,21 +19,25 @@ import Testing
     hidden.isHidden = true
     try library.setResourceValues(hidden)
 
+    try test.write("models/large")
     let counts = [
-      "Library": 17000, "Documents": 6000,
-      "pnpm": 9000, "Application Support": 8000, "work": 7000, "GitHub": 6000, "Pictures": 5000,
+      "pnpm": 9000, "work": 7000, "GitHub": 6000, "models": 5000,
       "small": SpotlightReport.smallestItems - 1,
     ]
-    let folders = SpotlightReport(home: test.home, count: { counts[$0.lastPathComponent] })
-      .folders()
+    let touched = OSAllocatedUnfairLock(initialState: Set<String>())
+    let report = SpotlightReport(home: test.home) { folder in
+      touched.withLock { _ = $0.insert(folder.lastPathComponent) }
+      return counts[folder.lastPathComponent]
+    }
+
+    let folders = report.folders()
+    #expect(folders.map(\.url.lastPathComponent) == ["pnpm", "work", "models"])
+    #expect(folders.map(\.content) == [.packageStore, .repositories(1), .other])
+    #expect(touched.withLock { $0 } == ["pnpm", "work", "models", "small"])
+
     #expect(
-      folders.map(\.url.lastPathComponent) == [
-        "pnpm", "Application Support", "work", "GitHub", "Pictures",
-      ])
-    #expect(
-      folders.map(\.content) == [
-        .packageStore, .other, .repositories(1), .repositories(1), .other,
-      ])
+      report.folders(includingPersonal: true).map(\.url.lastPathComponent)
+        == ["pnpm", "work", "GitHub", "models"])
   }
 }
 

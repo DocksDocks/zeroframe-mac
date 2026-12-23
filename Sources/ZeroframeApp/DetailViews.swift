@@ -80,13 +80,13 @@ struct CleanupView: View {
 
 private struct OwnerRow: View {
   let command: OwnerCommand
-  let bytes: Int64
+  let bytes: Int64?
 
   var body: some View {
     HStack {
       Row(
         title: command.name, detail: "Run this command in the Terminal: \(command.command)",
-        value: bytes.bytes)
+        value: bytes?.bytes ?? "")
       Button("Copy Command", systemImage: "doc.on.doc") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(command.command, forType: .string)
@@ -112,6 +112,18 @@ struct SpotlightView: View {
               Row(
                 title: folder.shortPath, detail: folder.content.text,
                 value: "\(folder.items.formatted()) files")
+            }
+          }
+        }
+        if !model.checksPersonalFolders {
+          Section("Not checked") {
+            HStack {
+              Row(
+                title: "Documents and Desktop",
+                detail:
+                  "Check them if you keep code projects there. macOS asks for permission first.",
+                value: "")
+              Button("Check") { Task { await model.checkPersonalFolders() } }
             }
           }
         }

@@ -61,16 +61,17 @@ To keep the app, move `build/Zeroframe.app` to your Applications folder.
 | `zeroframe include ~/projects` | Lets Spotlight search a folder again | A setting |
 | `zeroframe startup` | Shows what starts by itself and who signed it | Nothing |
 
-macOS can ask if Zeroframe may read the Documents and Desktop folders or data of other apps.
-If you refuse, Zeroframe shows less.
+Zeroframe stays out of the places that macOS protects, such as Documents, Photos, and iCloud Drive.
+It checks Documents and Desktop for code projects only when you select **Check** (`--personal` in the
+command). macOS then asks for your permission.
 
 ### What `clean` can move
 
 - **Without a name:** caches of npm, Bun, Yarn, pip, CocoaPods, Gradle, Playwright, Homebrew,
   Xcode, Chrome, Spotify, Discord, Slack, and Visual Studio Code.
-- **Only when you name it:** AI models, Android emulators, and Docker data. Some of this data
-  does not come back, and `scan` tells you which.
-- **Never:** uv, pnpm, and simulator data. Their own tools must clean them. `scan` shows the
+- **Only when you name it:** AI models and Android emulators. The data in an emulator does not come
+  back, and `scan` tells you that.
+- **Never:** uv, pnpm, Docker, and simulator data. Their own tools must clean them. `scan` shows the
   command for you to run.
 
 The space becomes free when you empty the Trash.

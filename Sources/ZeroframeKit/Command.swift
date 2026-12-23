@@ -2,7 +2,7 @@ public enum Command: Equatable, Sendable {
   case scan
   case clean(ids: [String], dryRun: Bool, yes: Bool)
   case undo
-  case spotlight
+  case spotlight(personal: Bool)
   case exclude(folders: [String], yes: Bool)
   case include(folders: [String])
   case startup
@@ -31,7 +31,7 @@ extension Command {
       }
       self = .clean(ids: ids, dryRun: dryRun, yes: yes)
     case "undo": self = .undo
-    case "spotlight": self = .spotlight
+    case "spotlight": self = .spotlight(personal: rest.take("--personal"))
     case "exclude":
       let yes = rest.take("--yes")
       self = .exclude(folders: rest.takeNames(), yes: yes)

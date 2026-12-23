@@ -76,7 +76,10 @@ struct OverviewView: View {
         ? "No developer folder fills the Spotlight index"
         : "\(items.formatted()) files in developer folders fill the Spotlight index",
       detail: folders.isEmpty
-        ? "Spotlight has no extra work on this Mac."
+        ? (model.checksPersonalFolders
+          ? "Spotlight has no extra work on this Mac."
+          : "Do you keep code projects in Documents or Desktop? Zeroframe can check these folders "
+            + "too. macOS asks for permission first.")
         : "Exclude \(folders.map(\.shortPath).formatted(.list(type: .and))). "
           + "Spotlight then has less work. Search for apps and documents keeps working, "
           + "but files in these folders no longer appear."
@@ -86,7 +89,11 @@ struct OverviewView: View {
           Task { await model.exclude(folders.map(\.url)) }
         }
       }
-      if !folders.isEmpty { Button("Choose…") { page = .spotlight } }
+      if !folders.isEmpty {
+        Button("Choose…") { page = .spotlight }
+      } else if !model.checksPersonalFolders {
+        Button("Check Documents and Desktop") { Task { await model.checkPersonalFolders() } }
+      }
     }
     .disabled(model.isWorking)
   }

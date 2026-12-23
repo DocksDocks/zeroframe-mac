@@ -24,7 +24,7 @@ final class Model {
   private(set) var findings: [Finding]?
   private(set) var indexed: [IndexedFolder]?
   private(set) var startup: [StartupItem]?
-  private(set) var ownerCommands: [(command: OwnerCommand, bytes: Int64)] = []
+  private(set) var ownerCommands: [(command: OwnerCommand, bytes: Int64?)] = []
   private(set) var excluded: [URL] = []
   private(set) var undoable: [Move] = []
   private(set) var disk: DiskSpace?
@@ -33,6 +33,7 @@ final class Model {
 
   var selectedItems: Set<String> = []
   var selectedFolders: Set<String> = []
+  private(set) var checksPersonalFolders = false
 
   init(engine: Engine = Engine()) {
     self.engine = engine
@@ -80,11 +81,22 @@ final class Model {
     disk = DiskSpace(of: engine.home)
   }
 
+  /// macOS asks for permission here, so it runs only when the user wants it.
+  func checkPersonalFolders() async {
+    checksPersonalFolders = true
+    indexed = nil
+    await scanSpotlight()
+  }
+
   private func scanSpotlight() async {
     let engine = engine
+    let includingPersonal = checksPersonalFolders
     let result = await Task.detached {
       let report = SpotlightReport(home: engine.home, count: engine.count)
-      return (report.folders(), engine.exclusions?.folders() ?? [])
+      return (
+        report.folders(includingPersonal: includingPersonal),
+        engine.exclusions?.folders() ?? []
+      )
     }.value
     indexed = result.0
     excluded = result.1

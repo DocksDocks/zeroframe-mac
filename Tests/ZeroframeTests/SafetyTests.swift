@@ -43,10 +43,12 @@ import Testing
 }
 
 @Suite struct CatalogTests {
-  /// Places that hold work, secrets, or data that its owner manages alone.
+  /// Places that hold work or secrets, that only their owner may change, or
+  /// that make macOS ask the user when a program looks at them.
   static let protected = [
     ".cache/uv", ".gnupg", ".ssh", "Desktop", "Documents", "Downloads", "Library/Caches/JetBrains",
-    "Library/Keychains", "Library/Mail", "Library/Messages", "Library/Mobile Documents",
+    "Library/Containers", "Library/Group Containers", "Library/Keychains", "Library/Mail",
+    "Library/Messages", "Library/Mobile Documents",
     "Library/pnpm", "Movies", "Music", "Pictures",
   ]
 
@@ -61,8 +63,8 @@ import Testing
   @Test func cleanWithoutNamesLeavesDataThatNeedsADecision() {
     let ids = Set(Command.selection([]).map(\.id))
     #expect(ids.contains("npm"))
-    #expect(ids.isDisjoint(with: ["docker", "android-emulators", "huggingface", "llama-cpp"]))
-    #expect(Command.selection(["docker"]).map(\.id) == ["docker"])
+    #expect(ids.isDisjoint(with: ["android-emulators", "huggingface", "llama-cpp"]))
+    #expect(Command.selection(["huggingface"]).map(\.id) == ["huggingface"])
   }
 }
 

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// One folder of a catalog item that exists on this Mac.
 public struct FoundFolder: Sendable {
@@ -31,11 +31,18 @@ public struct Scanner: Sendable {
       .sorted { $0.bytes > $1.bytes }
   }
 
-  public func ownerCommands() -> [(command: OwnerCommand, bytes: Int64)] {
+  /// Commands whose tool has data on this Mac. The size is nil when it is unknown.
+  public func ownerCommands() -> [(command: OwnerCommand, bytes: Int64?)] {
     Catalog.ownerCommands.compactMap { command in
-      guard let url = try? paths.folder(command.path) else { return nil }
-      let bytes = FolderSize.bytes(of: url)
-      return bytes > 0 ? (command, bytes) : nil
+      switch command.place {
+      case .folder(let path):
+        guard let url = try? paths.folder(path) else { return nil }
+        let bytes = FolderSize.bytes(of: url)
+        return bytes > 0 ? (command, bytes) : nil
+      case .app(let bundleID):
+        let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        return app == nil ? nil : (command, nil)
+      }
     }
   }
 

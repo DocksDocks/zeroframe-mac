@@ -12,6 +12,7 @@ let help = """
         --yes                         Do not ask
     zeroframe undo                    Put the last cleanup back from the Trash
     zeroframe spotlight               Show which folders fill the Spotlight index
+        --personal                    Also check Documents and Desktop; macOS asks first
     zeroframe exclude [folder ...]    Exclude folders from Spotlight after you confirm
         --yes                         Do not ask
     zeroframe include <folder ...>    Let Spotlight search the folders again
@@ -67,7 +68,8 @@ func scan() {
     print("\nOnly the owner may clean these; run its command yourself\n")
     for (command, bytes) in commands {
       print(
-        rightColumn(size(bytes), sizeWidth), column(command.command, nameWidth * 2), command.name)
+        rightColumn(bytes.map(size) ?? "", sizeWidth), column(command.command, nameWidth * 2),
+        command.name)
     }
   }
   let total = safe.filter { $0.refusal == nil }.reduce(0) { $0 + $1.bytes }
@@ -114,10 +116,10 @@ func undo() throws {
 }
 
 @discardableResult
-func spotlight() -> [IndexedFolder] {
+func spotlight(personal: Bool = false) -> [IndexedFolder] {
   print("Counting. The first count can take 20 seconds.\n")
   let excluded = SpotlightExclusions.system?.folders() ?? []
-  let folders = SpotlightReport(home: home).folders()
+  let folders = SpotlightReport(home: home).folders(includingPersonal: personal)
     .filter { folder in !excluded.contains { $0.path == folder.url.path } }
   for folder in folders {
     let mark = folder.suggested ? "exclude" : ""
@@ -189,7 +191,7 @@ do {
   case .scan: scan()
   case .clean(let ids, let dryRun, let yes): try clean(ids: ids, dryRun: dryRun, yes: yes)
   case .undo: try undo()
-  case .spotlight: spotlight()
+  case .spotlight(let personal): spotlight(personal: personal)
   case .exclude(let folders, let yes): exclude(folders, yes: yes)
   case .include(let folders): setExclusion(of: folders.map(folder), excluded: false)
   case .startup: startup()
