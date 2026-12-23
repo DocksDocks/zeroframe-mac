@@ -68,8 +68,8 @@ final class SystemEvents {
     guard !flags.contains(.beginConfigurationFlag), let owner else { return }
     let events = Unmanaged<SystemEvents>.fromOpaque(owner).takeUnretainedValue()
     MainActor.assumeIsolated {
-      if flags.contains(.addFlag) {
-        events.controller?.displayConnected(id)
+      if !flags.isDisjoint(with: [.addFlag, .removeFlag]) {
+        events.controller?.displaysChanged(id)
       } else {
         events.controller?.evaluateSoon()
       }

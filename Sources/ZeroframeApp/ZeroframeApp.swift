@@ -7,16 +7,19 @@ struct ZeroframeApp: App {
 
   @NSApplicationDelegateAdaptor private var delegate: AppDelegate
   @State private var model = Model()
+  @State private var page: Page = .overview
 
   var body: some Scene {
     Window("Zeroframe", id: Self.mainWindow) {
-      MainView(model: model, display: delegate.display, loginStart: delegate.loginStart)
-        .frame(minWidth: 780, minHeight: 520)
-        .task { if model.findings == nil { await model.scan() } }
-        .onAppear { NSApp.setActivationPolicy(.regular) }
-        .onDisappear {
-          if delegate.display.settings.isOn { NSApp.setActivationPolicy(.accessory) }
-        }
+      MainView(
+        model: model, display: delegate.display, loginStart: delegate.loginStart, page: $page
+      )
+      .frame(minWidth: 780, minHeight: 520)
+      .task { if model.findings == nil { await model.scan() } }
+      .onAppear { NSApp.setActivationPolicy(.regular) }
+      .onDisappear {
+        if delegate.display.settings.isOn { NSApp.setActivationPolicy(.accessory) }
+      }
     }
     .defaultSize(width: 920, height: 680)
     .defaultLaunchBehavior(AppDelegate.startsInBackground ? .suppressed : .presented)
@@ -30,7 +33,10 @@ struct ZeroframeApp: App {
     }
 
     MenuBarExtra(isInserted: .constant(delegate.display.settings.isOn)) {
-      DisplayWidget(display: delegate.display) { delegate.openMainWindow?() }
+      DisplayWidget(display: delegate.display) {
+        page = .display
+        delegate.openMainWindow?()
+      }
     } label: {
       DisplayIcon(delegate: delegate)
     }
@@ -64,7 +70,7 @@ struct MainView: View {
   @Bindable var model: Model
   let display: DisplayController
   let loginStart: LoginStart
-  @State var page: Page = .overview
+  @Binding var page: Page
 
   var body: some View {
     NavigationSplitView {

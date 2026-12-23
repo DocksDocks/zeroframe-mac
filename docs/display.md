@@ -9,7 +9,8 @@ These measurements on a MacBook Pro with macOS 26.5 decide the rules in `Display
 | --- | --- |
 | macOS refuses to turn the built-in display on while no other display shows a picture. The call reports success, but the display stays black. | The display must come back while another one still shows a picture. |
 | Without the built-in display, macOS does not always report that the external one was unplugged. | A check runs every 15 seconds while the built-in display is off. It cannot repair every case. |
-| The display stays off after the app ends or crashes, also when the app asked for a change "for the app only". | The app turns the display on before it ends. After a crash, macOS starts the app again. |
+| The display stays off after the app ends or crashes, also when the app asked for a change "for the app only". | The app turns the display on before it ends. After a crash, macOS starts the app again if the app started at login. |
+| macOS remembers one mode for each combination of displays. A display fell from 240 Hz to 144 Hz when the built-in one went off. | The app notes the mode of every display before a change, and sets it again after the change. |
 | After a restart with an external display, the built-in display stays off until login. | The external display shows the sign-in screen. The app acts after login. |
 | After a start without an external display, the built-in display works. | This is the way out when nothing else works. |
 | macOS refuses changes for a moment while the lock screen appears. | The app tries again after two seconds. |

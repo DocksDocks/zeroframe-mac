@@ -139,6 +139,7 @@ starts at login. It needs a Mac with Apple silicon.
 
 - **Turn off the built-in display** while an external display is connected. The built-in display comes
   back when you unplug the external one, lock the Mac, let it sleep, or quit Zeroframe.
+- **Click a display** in the picture to turn it on or off. The last display always stays on.
 - **Choose the resolution and the refresh rate** of each display. The former mode returns after 15
   seconds unless you select **Keep**.
 - **Gaming mode** lowers the resolution, so a game draws fewer pixels. For example, 1920 × 1200 has 39 %

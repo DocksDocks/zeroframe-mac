@@ -9,7 +9,7 @@ extension DisplayMode {
   var pixelText: String { "\(pixelWidth) × \(pixelHeight)" }
 }
 
-/// All displays side by side, as on the desk.
+/// All displays side by side, as on the desk. A click turns one on or off.
 struct DeskPicture: View {
   let controller: DisplayController
   let height: CGFloat
@@ -20,12 +20,21 @@ struct DeskPicture: View {
         DisplayPicture(
           display: display,
           isGaming: controller.gamingIsOn && controller.gamingMode(of: display) != nil,
-          height: height)
+          height: height,
+          action: controller.canSwitch(display) ? { controller.switchDisplay(display) } : nil
+        )
+        .help(help(for: display))
       }
     }
     .frame(maxWidth: .infinity)
     .animation(.smooth, value: controller.displays)
     .animation(.smooth, value: controller.gamingIsOn)
+  }
+
+  private func help(for display: Display) -> String {
+    guard controller.settings.isOn else { return display.name }
+    guard controller.canSwitch(display) else { return "\(display.name): one display must stay on" }
+    return "Turn \(display.name) \(display.isOn ? "off" : "on")"
   }
 }
 
@@ -33,19 +42,30 @@ private struct DisplayPicture: View {
   let display: Display
   let isGaming: Bool
   let height: CGFloat
+  /// Nil when a click must do nothing.
+  let action: (() -> Void)?
+  @State private var isHovered = false
 
   /// The built-in display is the smaller one on nearly every desk.
   private var screenHeight: CGFloat { height * (display.isBuiltIn ? 0.62 : 0.84) }
   private var screenWidth: CGFloat { screenHeight * min(display.mode?.ratio ?? 1.6, 2.4) }
 
   var body: some View {
-    VStack(spacing: 0) {
-      glass
-        .frame(width: screenWidth, height: screenHeight)
-        .overlay { label.padding(4) }
-      foot
+    Button {
+      action?()
+    } label: {
+      VStack(spacing: 0) {
+        glass
+          .frame(width: screenWidth, height: screenHeight)
+          .overlay { label.padding(4) }
+        foot
+      }
+      .contentShape(.rect)
     }
-    .accessibilityElement(children: .ignore)
+    .buttonStyle(DisplayButtonStyle())
+    .disabled(action == nil)
+    .onHover { isHovered = $0 }
+    .animation(.easeOut(duration: 0.15), value: isHovered)
     .accessibilityLabel(display.name)
     .accessibilityValue(
       display.isOn
@@ -69,7 +89,13 @@ private struct DisplayPicture: View {
   }
 
   @ViewBuilder private var label: some View {
-    if display.isOn, let mode = display.mode {
+    if isHovered, action != nil {
+      Label(display.isOn ? "Turn off" : "Turn on", systemImage: "power")
+        .font(.system(size: max(10, height * 0.11), weight: .semibold))
+        .foregroundStyle(display.isOn ? .white : .primary)
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+    } else if display.isOn, let mode = display.mode {
       VStack(spacing: 1) {
         if isGaming { Image(systemName: "gamecontroller.fill") }
         Text(mode.sizeText).fontWeight(.semibold)
@@ -94,6 +120,15 @@ private struct DisplayPicture: View {
       Rectangle().fill(.gray.opacity(0.45)).frame(width: height * 0.12, height: height * 0.11)
       Capsule().fill(.gray.opacity(0.6)).frame(width: height * 0.42, height: height * 0.04)
     }
+  }
+}
+
+/// Shows a press. The standard styles would make the last display look off.
+private struct DisplayButtonStyle: ButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .scaleEffect(configuration.isPressed ? 0.96 : 1)
+      .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
   }
 }
 

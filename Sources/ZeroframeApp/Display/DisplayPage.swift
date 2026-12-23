@@ -10,8 +10,13 @@ struct DisplayPage: View {
   var body: some View {
     Form {
       Section {
-        DeskPicture(controller: display, height: 130)
-          .padding(.vertical, 12)
+        VStack(spacing: 10) {
+          DeskPicture(controller: display, height: 130)
+          if isOn {
+            Text("Click a display to turn it on or off.").font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        .padding(.vertical, 12)
         TrialBanner(display: display)
         ProblemText(display: display)
         Toggle(isOn: Binding(get: { isOn }, set: { turn($0) })) {
@@ -69,7 +74,7 @@ struct DisplayPage: View {
         isOn: Binding(
           get: { external.isOn }, set: { display.turnExternal(external.id, on: $0) })
       )
-      .disabled(external.isOn && display.displays.count(where: \.isOn) < 2)
+      .disabled(!display.canSwitch(external))
       if external.isOn {
         ModePickers(controller: display, display: external).disabled(display.gamingIsOn)
       }

@@ -23,6 +23,8 @@ private final class Desk {
   var refusesToTurnOn = false
   /// The empty entry that macOS adds without a real display.
   var hasEmptyEntry = false
+  /// The mode that macOS remembers for the monitor and gives it after a change.
+  var remembered: DisplayMode?
   private(set) var changes: [String] = []
 
   static func mode(_ width: Int, _ height: Int, scale: Int, _ rate: Double) -> DisplayMode {
@@ -51,6 +53,7 @@ private final class Desk {
       turn: { [self] id, on in
         if on, refusesToTurnOn { throw DisplayError(text: "refused") }
         isOn[id] = on
+        if let remembered { modes[Self.monitor] = remembered }
         changes.append("\(id) \(on ? "on" : "off")")
       },
       modes: { id in
@@ -165,6 +168,59 @@ private final class Desk {
     #expect(desk.isOn[Desk.laptop] == true)
   }
 
+  @Test(arguments: [true, false])
+  func aChangeOfOneDisplayKeepsTheModeOfTheOther(userChoseIt: Bool) throws {
+    let test = try TestHome()
+    let desk = Desk()
+    let fast = Desk.mode(1920, 1080, scale: 1, 144)
+    desk.isOn[Desk.monitor] = true
+    desk.remembered = Desk.mode(1920, 1080, scale: 1, 60)
+    if !userChoseIt { desk.modes[Desk.monitor] = fast }
+    let controller = desk.controller(test)
+    if userChoseIt {
+      controller.evaluate()
+      controller.tryMode(fast, on: try #require(controller.displays.first { !$0.isBuiltIn }))
+      controller.endTrial(keeping: true)
+    }
+    func expectFast() {
+      controller.evaluate()
+      #expect(desk.modes[Desk.monitor] == fast)
+    }
+    expectFast()
+
+    // A lock turns the built-in display on, and refuses a new mode.
+    desk.sessionIsActive = false
+    controller.evaluate()
+    controller.evaluate()
+    #expect(desk.modes[Desk.monitor] == desk.remembered)
+    desk.sessionIsActive = true
+    controller.evaluate()
+    #expect(desk.isOn[Desk.laptop] == false)
+    expectFast()
+  }
+
+  @Test func aClickTurnsADisplayOffAndOnButNeverTheLastOne() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = desk.controller(test)
+    controller.setTurnsOffBuiltIn(false)
+    func click(_ id: CGDirectDisplayID) throws {
+      controller.switchDisplay(try #require(controller.displays.first { $0.id == id }))
+      #expect(controller.problem == nil)
+      controller.evaluate()
+    }
+    try click(Desk.laptop)
+    #expect(desk.isOn == [Desk.laptop: false, Desk.monitor: true])
+    try click(Desk.monitor)
+    #expect(desk.isOn == [Desk.laptop: false, Desk.monitor: true])
+    try click(Desk.laptop)
+    try click(Desk.monitor)
+    #expect(desk.isOn == [Desk.laptop: true, Desk.monitor: false])
+    try click(Desk.monitor)
+    #expect(desk.isOn == [Desk.laptop: true, Desk.monitor: true])
+  }
+
   @Test func theLastDisplayCannotBeTurnedOff() throws {
     let test = try TestHome()
     let desk = Desk()
@@ -240,7 +296,7 @@ private final class Desk {
     controller.tryMode(fast, on: try monitor())
     controller.endTrial(keeping: true)
     desk.modes[Desk.monitor] = slow
-    controller.displayConnected(Desk.monitor)
+    controller.displaysChanged(Desk.monitor)
     controller.evaluate()
     #expect(desk.modes[Desk.monitor] == fast)
   }

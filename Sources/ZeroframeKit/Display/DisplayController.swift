@@ -35,6 +35,8 @@ public final class DisplayController {
   private var arranged: Set<Display.ID> = []
   /// The modes from before the gaming mode.
   private var everydayModes: [Display.ID: DisplayMode] = [:]
+  /// The modes from before a display turned on or off.
+  private var formerModes: [Display.ID: DisplayMode] = [:]
   @ObservationIgnored private var modeCache: [Display.ID: [DisplayMode]] = [:]
   private var gameWasRunning = false
   private var failures = 0
@@ -68,9 +70,11 @@ public final class DisplayController {
     events?.stop()
     events = nil
     setGaming(false)
-    for id in turnedOff { attempt { try $0.turn(id, true) } }
+    for id in turnedOff { attempt { try turn(id, on: true, $0) } }
     turnedOff = []
     restoreBuiltIn()
+    arranged = []
+    formerModes = [:]
     refresh()
   }
 
@@ -94,14 +98,31 @@ public final class DisplayController {
     guard let builtIn = try system.displays().first(where: \.isBuiltIn), !builtIn.isOn else {
       return
     }
-    try system.turn(builtIn.id, true)
-    turnedOff.remove(builtIn.id)
-    log.log("Turned the built-in display on.")
+    try turn(builtIn.id, on: true, system)
   }
 
-  /// A display that reconnects starts with the mode that macOS chose.
-  func displayConnected(_ id: Display.ID) {
-    arranged.remove(id)
+  /// macOS remembers one mode for each combination of displays. So this change
+  /// can also change the mode of every other display.
+  private func turn(_ id: Display.ID, on: Bool, _ system: DisplaySystem) throws {
+    let before = try system.displays().filter(\.isOn)
+    try system.turn(id, on)
+    for display in before {
+      formerModes[display.id] = formerModes[display.id] ?? lastingMode(of: display)
+    }
+    arranged = []
+    if on { turnedOff.remove(id) } else { turnedOff.insert(id) }
+    log.log("Turned display \(id) \(on ? "on" : "off", privacy: .public).")
+  }
+
+  /// The mode of a display without the gaming mode and without a trial.
+  private func lastingMode(of display: Display) -> DisplayMode? {
+    if let trial, trial.display == display.id, !trial.isForGames { return trial.former }
+    return everydayMode(of: display)
+  }
+
+  /// A display came or went, so macOS chose the modes again.
+  func displaysChanged(_ id: Display.ID) {
+    arranged = []
     modeCache[id] = nil
     evaluateSoon()
   }
@@ -119,9 +140,10 @@ public final class DisplayController {
   func evaluate() {
     guard isRunning, let system else { return }
     settings = file.read()
+    var didChange = false
     do {
       try requireNoRival(system)
-      try applyPolicy(system)
+      didChange = try applyPolicy(system)
       problem =
         events?.reportsSleep == false
         ? "macOS does not report sleep, so the built-in display stays on." : nil
@@ -131,6 +153,8 @@ public final class DisplayController {
       failures += 1
     }
     refresh()
+    // The modes are only final when macOS finished the change.
+    if didChange { return evaluateSoon() }
     arrange()
     if let pause { evaluateSoon(after: pause) } else { nextCheck?.cancel() }
   }
@@ -144,9 +168,10 @@ public final class DisplayController {
     return displays.count > 1 || failures > 0 ? .seconds(60) : nil
   }
 
-  private func applyPolicy(_ system: DisplaySystem) throws {
+  /// Returns true after a change.
+  private func applyPolicy(_ system: DisplaySystem) throws -> Bool {
     let found = try system.displays()
-    guard let builtIn = found.first(where: \.isBuiltIn) else { return }
+    guard let builtIn = found.first(where: \.isBuiltIn) else { return false }
     let external = found.filter { !$0.isBuiltIn && $0.isReal }
     let managed = found.filter { $0.isOnline && !turnedOff.contains($0.id) }
     let state = DisplayState(
@@ -159,17 +184,15 @@ public final class DisplayController {
     switch DisplayPolicy.action(for: state, turnsOffBuiltIn: turnsOff) {
     case .turnBuiltInOn: try turnBuiltInOn(system)
     case .turnBuiltInOff: try turnOff(builtIn.id, system)
-    case nil: break
+    case nil: return false
     }
+    return true
   }
 
   private func turnOff(_ id: Display.ID, _ system: DisplaySystem) throws {
     let others = try system.displays().filter { $0.isOn && $0.isReal && $0.id != id }
     guard !others.isEmpty else { throw DisplayError(text: "One display must stay on.") }
-    try system.turn(id, false)
-    turnedOff.insert(id)
-    arranged.remove(id)
-    log.log("Turned display \(id) off.")
+    try turn(id, on: false, system)
   }
 
   /// Reads the displays again for the window. It changes nothing.
@@ -232,15 +255,26 @@ public final class DisplayController {
 
   public func turnExternal(_ id: Display.ID, on: Bool) {
     attempt { system in
-      if on {
-        try system.turn(id, true)
-        turnedOff.remove(id)
-      } else {
-        try turnOff(id, system)
-      }
+      if on { try turn(id, on: true, system) } else { try turnOff(id, system) }
     }
     refresh()
     evaluateSoon()
+  }
+
+  /// False for the last display that is on.
+  public func canSwitch(_ display: Display) -> Bool {
+    settings.isOn && (!display.isOn || displays.count(where: \.isOn) > 1)
+  }
+
+  /// Turns a display on or off. For the built-in display, this is the same
+  /// choice as `setTurnsOffBuiltIn`, so that no rule works against the user.
+  public func switchDisplay(_ display: Display) {
+    guard canSwitch(display) else { return }
+    if display.isBuiltIn {
+      setTurnsOffBuiltIn(display.isOn)
+    } else {
+      turnExternal(display.id, on: !display.isOn)
+    }
   }
 
   public func modes(of display: Display) -> [DisplayMode] {
@@ -351,21 +385,22 @@ public final class DisplayController {
     setGaming(gameRuns && isProven)
   }
 
-  /// Gives each display that came on the mode that it needs.
+  /// Gives each display the mode that it needs. The lock screen refuses it.
   private func arrange() {
-    guard isRunning || gamingIsOn, trial == nil else { return }
+    guard isRunning || gamingIsOn, trial == nil, system?.sessionIsActive() == true else { return }
     let on = displays.filter(\.isOn)
     arranged.formIntersection(on.map(\.id))
     for display in on where arranged.insert(display.id).inserted {
+      let former = formerModes.removeValue(forKey: display.id)
       if gamingIsOn, let mode = gamingMode(of: display) {
-        everydayModes[display.id] = everydayModes[display.id] ?? display.mode
+        everydayModes[display.id] = everydayModes[display.id] ?? former ?? display.mode
         if settings.provenModes[display.key]?.contains(mode) == true {
           apply(mode, to: display)
         } else {
           beginTrial(mode, on: display, isForGames: true)
           return
         }
-      } else if let mode = settings.modes[display.key] {
+      } else if let mode = settings.modes[display.key] ?? former {
         apply(mode, to: display)
       }
     }
