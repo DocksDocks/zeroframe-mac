@@ -47,6 +47,15 @@ display shows a picture:
 /Applications/Zeroframe.app/Contents/Helpers/zeroframe display on
 ```
 
+## Start at login
+
+The app writes `~/Library/LaunchAgents/com.docksdocks.zeroframe-mac.display.plist` when you turn Zeroframe
+Display on, and moves the file to the Trash when you turn it off.
+
+The newer interface of macOS (`SMAppService`) does not work here. It binds the start to one exact build
+when the app has no developer certificate. After an update, macOS refused to start the app with "Launch
+Constraint Violation". A new registration, a pause of 10 seconds, and a stable signature rule did not help.
+
 ## Resolutions
 
 - The app sets a mode only for the time in which it runs. macOS restores its own mode when the app ends.

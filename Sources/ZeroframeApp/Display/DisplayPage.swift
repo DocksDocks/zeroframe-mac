@@ -4,6 +4,8 @@ import ZeroframeKit
 struct DisplayPage: View {
   let display: DisplayController
   let loginStart: LoginStart
+  @State private var loginIsBlocked = false
+  @State private var loginProblem: String?
 
   private var isOn: Bool { display.settings.isOn }
 
@@ -27,10 +29,13 @@ struct DisplayPage: View {
         if !display.isSupported {
           Text("This Mac or macOS version does not support it.").foregroundStyle(.secondary)
         }
-        if loginStart.needsApproval {
+        if isOn, loginIsBlocked {
           LabeledContent("macOS must allow the start at login.") {
             Button("Open Login Items") { loginStart.openSettings() }
           }
+        }
+        if let loginProblem {
+          Text("The start at login did not change: \(loginProblem)").foregroundStyle(.red)
         }
       }
       if isOn {
@@ -40,12 +45,17 @@ struct DisplayPage: View {
       }
     }
     .formStyle(.grouped)
-    .onAppear { display.refresh() }
+    .onAppear {
+      display.refresh()
+      loginIsBlocked = loginStart.isBlocked
+    }
   }
 
   private func turn(_ isOn: Bool) {
     display.setIsOn(isOn)
-    loginStart.update(isOn: isOn)
+    loginProblem = nil
+    do { try loginStart.set(isOn) } catch { loginProblem = error.localizedDescription }
+    loginIsBlocked = loginStart.isBlocked
   }
 
   @ViewBuilder private var builtInSection: some View {

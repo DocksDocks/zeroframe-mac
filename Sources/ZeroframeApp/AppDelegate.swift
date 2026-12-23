@@ -8,7 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   static let startsInBackground = CommandLine.arguments.contains(LoginStart.backgroundArgument)
 
   let display = DisplayController(home: FileManager.default.homeDirectoryForCurrentUser)
-  let loginStart = LoginStart()
+  let loginStart = LoginStart(home: FileManager.default.homeDirectoryForCurrentUser)
   /// Only a view can open a window, so the menu bar icon provides this.
   var openMainWindow: (() -> Void)?
   private var endSignal: DispatchSourceSignal?
@@ -30,7 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       return
     }
     display.start()
-    if !Self.startsInBackground { loginStart.update(isOn: true) }
+    // The app can have a new place or a new version since the last start.
+    do { try loginStart.set(true) } catch {
+      log.error("Start at login: \(error.localizedDescription, privacy: .public)")
+    }
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

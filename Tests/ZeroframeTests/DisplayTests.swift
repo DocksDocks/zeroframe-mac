@@ -302,6 +302,31 @@ private final class Desk {
   }
 }
 
+@Suite struct LoginStartTests {
+  @Test func startsTheCurrentBuildWithoutAWarningUntilItIsOff() throws {
+    let test = try TestHome()
+    let program = try test.write("Zeroframe.app/Contents/MacOS/Zeroframe", "first build")
+    let login = LoginStart(home: test.home, program: program, trash: test.trash)
+    func needsReview() -> Bool {
+      let known = KnownStartup(home: test.home).fingerprints()
+      return StartupReport(home: test.home).item(login.file, known: known).needsReview
+    }
+
+    try login.set(true)
+    #expect(StartupReport.command(in: login.file) == [program.path, LoginStart.backgroundArgument])
+    #expect(!needsReview())
+
+    try test.write("Zeroframe.app/Contents/MacOS/Zeroframe", "second build")
+    #expect(needsReview())
+    try login.set(true)
+    #expect(!needsReview())
+
+    try login.set(false)
+    #expect(!FileManager.default.fileExists(atPath: login.file.path))
+    try login.set(false)
+  }
+}
+
 @MainActor @Suite struct GamingTests {
   @Test func lowersTheResolutionAndBringsItBack() throws {
     let test = try TestHome()
