@@ -71,6 +71,34 @@ private final class PrivacyList: Sendable {
     #expect(model.suggested.map(\.url.lastPathComponent) == ["projects"])
   }
 
+  @Test func selectsAndCleansOnlyOldProjectsThatAreNotKept() async throws {
+    let test = try TestHome()
+    for app in ["old", "kept", "new"] {
+      try test.write("work/\(app)/Cargo.toml")
+      try test.write("work/\(app)/target/bin")
+      guard app != "new" else { continue }
+      for file in ["Cargo.toml", "target/bin", "target"] {
+        try FileManager.default.setAttributes(
+          [.modificationDate: Date(timeIntervalSinceNow: -40 * 86_400)],
+          ofItemAtPath: test.home.appendingPathComponent("work/\(app)/\(file)").path)
+      }
+    }
+    let model = Model(
+      engine: Engine(home: test.home, usage: .idle, trash: test.trash, count: { _ in 0 }))
+    await model.scan()
+    let kept = try #require(model.projects?.first { $0.url.lastPathComponent == "kept" }).url
+    await model.keep(kept, true, for: .cleanup)
+
+    let month = model.projects(unusedForDays: UnusedAge.month.days)
+    #expect(month.map(\.url.lastPathComponent) == ["old"])
+    await model.clean(month)
+    #expect(!test.exists("work/old/target"))
+    #expect(test.exists("work/kept/target/bin"))
+    #expect(test.exists("work/new/target/bin"))
+    await model.undo()
+    #expect(test.exists("work/old/target/bin"))
+  }
+
   @Test func aTinyCacheIsNotRecommended() async throws {
     let test = try TestHome()
     try test.write(".npm/_cacache/index")

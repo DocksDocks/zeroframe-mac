@@ -62,12 +62,14 @@ public struct Cleaner: Sendable {
   public typealias Trash = @Sendable (URL) throws -> URL
 
   let scanner: Scanner
+  let projectScanner: ProjectScanner
   let history: History
   let trash: Trash
 
   public init(home: URL, usage: UsageProbe = .system, trash: @escaping Trash = Cleaner.systemTrash)
   {
     scanner = Scanner(home: home, usage: usage)
+    projectScanner = ProjectScanner(home: home, usage: usage)
     history = History(home: home)
     self.trash = trash
   }
@@ -79,29 +81,58 @@ public struct Cleaner: Sendable {
     return result as URL
   }
 
-  /// Checks each item again, then moves it. The first history write comes
-  /// before the first move, so a move without a record cannot start.
-  public func clean(_ items: [CatalogItem], date: Date = Date()) throws -> CleanResult {
+  public func clean(_ items: [CatalogItem]) throws -> CleanResult {
+    try clean(
+      items.map { item in
+        Target(name: item.id) { () throws(Refusal) in
+          guard let finding = scanner.scan([item]).first else { throw .missing }
+          if let refusal = finding.refusal { throw refusal }
+          return finding.folders.map(\.url)
+        }
+      })
+  }
+
+  /// Moves the build folders that the project had when the user chose it.
+  public func clean(_ projects: [Project]) throws -> CleanResult {
+    try clean(
+      projects.map { project in
+        Target(name: project.url.lastPathComponent) { () throws(Refusal) in
+          guard let current = projectScanner.current(project) else { throw .missing }
+          if let refusal = current.refusal { throw refusal }
+          let chosen = Set(project.artifacts.map(\.url))
+          return current.artifacts.map(\.url).filter(chosen.contains)
+        }
+      })
+  }
+
+  private struct Target {
+    let name: String
+    /// Checks the folders again, right before they move.
+    let folders: () throws(Refusal) -> [URL]
+  }
+
+  /// The first history write comes before the first move, so a move without a
+  /// record cannot start.
+  private func clean(_ targets: [Target]) throws -> CleanResult {
     var batches = try history.batches()
-    batches.append(Batch(date: date, moves: []))
+    batches.append(Batch(date: Date(), moves: []))
     try history.save(batches)
     var result = CleanResult()
-    for item in items {
-      guard let finding = scanner.scan([item]).first else {
-        result.skipped.append((item.id, Refusal.missing.text))
+    for target in targets {
+      let folders: [URL]
+      do {
+        folders = try target.folders()
+      } catch {
+        result.skipped.append((target.name, error.text))
         continue
       }
-      if let refusal = finding.refusal {
-        result.skipped.append((item.id, refusal.text))
-        continue
-      }
-      for folder in finding.folders {
+      for folder in folders {
         do {
-          let move = Move(item: item.id, from: folder.url, trashed: try trash(folder.url))
+          let move = Move(item: target.name, from: folder, trashed: try trash(folder))
           result.moved.append(move)
           batches[batches.count - 1].moves.append(move)
         } catch {
-          result.skipped.append((item.id, printable(error.localizedDescription)))
+          result.skipped.append((target.name, printable(error.localizedDescription)))
           continue
         }
         try history.save(batches)

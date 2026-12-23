@@ -2,6 +2,9 @@ public enum Command: Equatable, Sendable {
   case scan
   case clean(ids: [String], dryRun: Bool, yes: Bool)
   case undo
+  case projects(unusedDays: Int, personal: Bool, clean: Bool, yes: Bool)
+  case keep(folders: [String])
+  case unkeep(folders: [String])
   case spotlight(personal: Bool)
   case exclude(folders: [String], yes: Bool)
   case include(folders: [String])
@@ -31,6 +34,17 @@ extension Command {
       }
       self = .clean(ids: ids, dryRun: dryRun, yes: yes)
     case "undo": self = .undo
+    case "projects":
+      let clean = rest.take("--clean")
+      let yes = rest.take("--yes")
+      let personal = rest.take("--personal")
+      let days = try rest.takeNumber("--unused") ?? 0
+      guard days > 0 || !clean else {
+        throw UsageError(text: "Add --unused and a number of days to --clean.")
+      }
+      self = .projects(unusedDays: days, personal: personal, clean: clean, yes: yes)
+    case "keep": self = .keep(folders: rest.takeNames())
+    case "unkeep": self = .unkeep(folders: rest.takeNames())
     case "spotlight": self = .spotlight(personal: rest.take("--personal"))
     case "exclude":
       let yes = rest.take("--yes")
@@ -58,6 +72,15 @@ extension [String] {
     let names = filter { !$0.hasPrefix("-") }
     removeAll { !$0.hasPrefix("-") }
     return names
+  }
+
+  fileprivate mutating func takeNumber(_ flag: String) throws(UsageError) -> Int? {
+    guard let index = firstIndex(of: flag) else { return nil }
+    guard index + 1 < count, let number = Int(self[index + 1]), number > 0 else {
+      throw UsageError(text: "Write a number of days after \(flag).")
+    }
+    removeSubrange(index...index + 1)
+    return number
   }
 
   fileprivate mutating func take(_ flag: String) -> Bool {

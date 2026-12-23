@@ -4,6 +4,7 @@ import Foundation
 /// Why Zeroframe leaves a folder alone.
 public enum Refusal: Error, Equatable, Sendable {
   case missing
+  case kept
   case outsideHome
   case symbolicLink(String)
   case notAFolder
@@ -15,6 +16,7 @@ public enum Refusal: Error, Equatable, Sendable {
   public var text: String {
     switch self {
     case .missing: "is not there"
+    case .kept: "is on your keep list"
     case .outsideHome: "is not inside the home folder"
     case .symbolicLink(let path): "goes through a symbolic link: \(printable(path))"
     case .notAFolder: "is not a folder"
@@ -37,7 +39,7 @@ public struct PathGuard: Sendable {
   }
 
   /// The system reports open files by their real path.
-  private static func realPath(_ url: URL) -> URL {
+  static func realPath(_ url: URL) -> URL {
     guard let path = realpath(url.path, nil) else { return url }
     defer { free(path) }
     return URL(fileURLWithPath: String(cString: path), isDirectory: true)

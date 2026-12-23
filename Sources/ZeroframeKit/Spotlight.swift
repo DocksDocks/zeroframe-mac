@@ -11,22 +11,17 @@ public struct IndexedFolder: Equatable, Sendable {
   public let url: URL
   public let items: Int
   public let content: Content
+  /// True when the user wants to find files here.
+  public let isKept: Bool
 
   /// Developer tools fill these folders, and Spotlight rarely helps there.
-  public var suggested: Bool { content != .other }
+  public var suggested: Bool { content != .other && !isKept }
 }
 
 /// Finds the folders that fill the Spotlight index. It reads only.
 public struct SpotlightReport: Sendable {
   public typealias Count = @Sendable (URL) -> Int?
 
-  /// macOS asks the user as soon as a program counts or lists files here. Inside
-  /// `Library`, that also covers iCloud Drive and the data of other apps.
-  static let guarded: Set<String> = [
-    "Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures",
-  ]
-  /// Guarded folders where people keep projects.
-  static let personal = ["Documents", "Desktop"]
   /// Package stores that hold files for tools only, relative to the home folder.
   static let toolStores = ["Library/pnpm", "Library/Android", "go"]
   public static let smallestItems = 1000
@@ -44,14 +39,14 @@ public struct SpotlightReport: Sendable {
   public func folders(includingPersonal: Bool = false) -> [IndexedFolder] {
     let stores = Self.toolStores.map { home.appendingPathComponent($0) }
       .filter { FileManager.default.fileExists(atPath: $0.path) }
-    let direct = visibleFolders(in: home)
-      .filter { !Self.guarded.contains($0.lastPathComponent) && !stores.contains($0) }
-    let personal = includingPersonal ? Self.personal : []
-    let nested = personal.flatMap { visibleFolders(in: home.appendingPathComponent($0)) }
-    return (stores + direct + nested)
+    let others = HomeFolders(home: home).list(includingPersonal: includingPersonal)
+      .filter { !stores.contains($0) }
+    let kept = KeepList(home: home).folders(for: .spotlight)
+    return (stores + others)
       .concurrentMap { url -> IndexedFolder? in
         guard let items = count(url), items >= Self.smallestItems else { return nil }
-        return IndexedFolder(url: url, items: items, content: content(of: url))
+        return IndexedFolder(
+          url: url, items: items, content: content(of: url), isKept: kept.contains(url))
       }
       .compactMap(\.self)
       .sorted { $0.items > $1.items }
@@ -69,17 +64,9 @@ public struct SpotlightReport: Sendable {
       return 1
     }
     guard depth > 0 else { return 0 }
-    return visibleFolders(in: url).reduce(0) { $0 + repositories(in: $1, depth: depth - 1) }
-  }
-
-  private func visibleFolders(in url: URL) -> [URL] {
-    let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isVolumeKey]
-    let children = try? FileManager.default.contentsOfDirectory(
-      at: url, includingPropertiesForKeys: Array(keys), options: .skipsHiddenFiles)
-    return (children ?? []).filter { child in
-      let values = try? child.resourceValues(forKeys: keys)
-      return values?.isDirectory == true && values?.isPackage != true && values?.isVolume != true
-    }.map { url.appendingPathComponent($0.lastPathComponent) }
+    return HomeFolders.visibleFolders(in: url).reduce(0) {
+      $0 + repositories(in: $1, depth: depth - 1)
+    }
   }
 
   /// Asks the Spotlight index how many files it holds below a folder.

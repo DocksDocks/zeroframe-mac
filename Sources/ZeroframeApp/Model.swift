@@ -24,6 +24,9 @@ final class Model {
   private(set) var findings: [Finding]?
   private(set) var indexed: [IndexedFolder]?
   private(set) var startup: [StartupItem]?
+  private(set) var projects: [Project]?
+  private(set) var kept = KeptFolders()
+  private(set) var keptInSpotlight = KeptFolders()
   private(set) var ownerCommands: [(command: OwnerCommand, bytes: Int64?)] = []
   private(set) var excluded: [URL] = []
   private(set) var undoable: [Move] = []
@@ -33,6 +36,7 @@ final class Model {
 
   var selectedItems: Set<String> = []
   var selectedFolders: Set<String> = []
+  var selectedProjects: Set<URL> = []
   private(set) var checksPersonalFolders = false
 
   init(engine: Engine = Engine()) {
@@ -50,6 +54,11 @@ final class Model {
   }
   var selected: [Finding] { ready.filter { selectedItems.contains($0.item.id) } }
 
+  var readyProjects: [Project] { (projects ?? []).filter { $0.refusal == nil } }
+  func projects(unusedForDays days: Int) -> [Project] {
+    readyProjects.filter { $0.isUnused(forDays: days) }
+  }
+
   /// macOS needs some time to remove excluded files from its index, so their
   /// folders leave the list at once.
   var searchable: [IndexedFolder] {
@@ -59,7 +68,9 @@ final class Model {
 
   var suggested: [IndexedFolder] { searchable.filter(\.suggested) }
   var startupToReview: [StartupItem] { (startup ?? []).filter(\.needsReview) }
-  var isScanning: Bool { findings == nil || indexed == nil || startup == nil }
+  var isScanning: Bool {
+    findings == nil || indexed == nil || startup == nil || projects == nil
+  }
 
   // MARK: Checks
 
@@ -67,18 +78,27 @@ final class Model {
     findings = nil
     indexed = nil
     startup = nil
+    projects = nil
     async let cleanup: Void = scanCleanup()
     async let spotlight: Void = scanSpotlight()
     async let items: Void = scanStartup()
-    async let commands: Void = scanOwnerCommands()
-    _ = await (cleanup, spotlight, items, commands)
+    async let folders: Void = scanLargeFolders()
+    _ = await (cleanup, spotlight, items, folders)
+  }
+
+  /// Each measurement already uses most processor cores. Two at the same time
+  /// wait for each other inside macOS and need twice the processor time.
+  private func scanLargeFolders() async {
+    await scanProjects()
+    await scanOwnerCommands()
   }
 
   private func scanCleanup() async {
     let engine = engine
     findings = await Task.detached {
-      Scanner(home: engine.home, usage: engine.usage).scan()
+      Scanner(home: engine.home, usage: engine.usage).scan().filter { $0.refusal != .kept }
     }.value
+    kept = KeepList(home: engine.home).folders(for: .cleanup)
     selectedItems = Set(safe.map(\.item.id))
     undoable = (try? History(home: engine.home).batches().last?.moves) ?? []
     disk = DiskSpace(of: engine.home)
@@ -92,11 +112,25 @@ final class Model {
     }.value
   }
 
+  private func scanProjects() async {
+    let engine = engine
+    let includingPersonal = checksPersonalFolders
+    let found = await Task.detached {
+      ProjectScanner(home: engine.home, usage: engine.usage)
+        .projects(includingPersonal: includingPersonal)
+    }.value
+    projects = found
+    selectedProjects.formIntersection(readyProjects.map(\.url))
+  }
+
   /// macOS asks for permission here, so it runs only when the user wants it.
   func checkPersonalFolders() async {
     checksPersonalFolders = true
     indexed = nil
-    await scanSpotlight()
+    projects = nil
+    async let spotlight: Void = scanSpotlight()
+    async let builds: Void = scanProjects()
+    _ = await (spotlight, builds)
   }
 
   private func scanSpotlight() async {
@@ -111,6 +145,7 @@ final class Model {
     }.value
     indexed = result.0
     excluded = result.1
+    keptInSpotlight = KeepList(home: engine.home).folders(for: .spotlight)
     selectedFolders = Set(suggested.map(\.url.path))
   }
 
@@ -131,6 +166,23 @@ final class Model {
     await scanStartup()
   }
 
+  /// Leaves a folder alone from now on, or offers it again.
+  func keep(_ folder: URL, _ isKept: Bool, for purpose: KeepList.Purpose) async {
+    do {
+      try KeepList(home: engine.home).set(folder, kept: isKept, for: purpose)
+    } catch {
+      notice = Notice(
+        text: "The list was not saved: \(printable(error.localizedDescription))", isProblem: true)
+    }
+    switch purpose {
+    case .spotlight: await scanSpotlight()
+    case .cleanup:
+      async let cleanup: Void = scanCleanup()
+      async let builds: Void = scanProjects()
+      _ = await (cleanup, builds)
+    }
+  }
+
   func applyRecommendations() async {
     notice = nil
     let folders = suggested.map(\.url)
@@ -146,14 +198,28 @@ final class Model {
 
   func clean(_ items: [CatalogItem]) async {
     guard !items.isEmpty else { return }
-    let sizes = Dictionary(uniqueKeysWithValues: ready.map { ($0.item.id, $0.bytes) })
+    let sizes = ready.flatMap(\.folders).map { ($0.url, $0.bytes) }
     await change {
       try $0.clean(items)
-    } summary: { result in
-      let bytes = Set(result.moved.map(\.item)).reduce(0) { $0 + (sizes[$1] ?? 0) }
-      return
-        "Moved \(bytes.formatted(.byteCount(style: .file))) to the Trash. Empty the Trash to free the space."
+    } summary: {
+      Self.summary(of: $0, sizes: sizes)
     }
+  }
+
+  func clean(_ projects: [Project]) async {
+    guard !projects.isEmpty else { return }
+    let sizes = projects.flatMap(\.artifacts).map { ($0.url, $0.bytes) }
+    await change {
+      try $0.clean(projects)
+    } summary: {
+      Self.summary(of: $0, sizes: sizes)
+    }
+  }
+
+  private static func summary(of result: CleanResult, sizes: [(URL, Int64)]) -> String {
+    let moved = Set(result.moved.map(\.from))
+    let bytes = sizes.filter { moved.contains($0.0) }.reduce(0) { $0 + $1.1 }
+    return "Moved \(bytes.bytes) to the Trash. Empty the Trash to free the space."
   }
 
   func undo() async {
@@ -192,7 +258,9 @@ final class Model {
     case .failure(let error):
       notice = Notice(text: printable(error.localizedDescription), isProblem: true)
     }
-    await scanCleanup()
+    async let cleanup: Void = scanCleanup()
+    async let builds: Void = scanProjects()
+    _ = await (cleanup, builds)
   }
 
   private func setExclusion(of folders: [URL], excluded: Bool) async {

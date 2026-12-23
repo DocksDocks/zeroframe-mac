@@ -17,6 +17,7 @@ struct CleanupView: View {
             }
           }
         }
+        KeptSection(model: model, folders: model.kept, purpose: .cleanup)
       }
       .safeAreaInset(edge: .bottom, spacing: 0) { actions }
     } else {
@@ -35,7 +36,16 @@ struct CleanupView: View {
               value: finding.bytes.bytes)
           }
           .disabled(finding.refusal != nil)
+          .contextMenu { keepButton(finding) }
         }
+      }
+    }
+  }
+
+  private func keepButton(_ finding: Finding) -> some View {
+    Button("Always Keep") {
+      Task {
+        for folder in finding.folders { await model.keep(folder.url, true, for: .cleanup) }
       }
     }
   }
@@ -46,13 +56,7 @@ struct CleanupView: View {
 
   private var actions: some View {
     ActionBar {
-      if !model.undoable.isEmpty {
-        Button("Put Last Cleanup Back") { Task { await model.undo() } }
-        Button("Open Trash") {
-          NSWorkspace.shared.open(model.engine.home.appendingPathComponent(".Trash"))
-        }
-        .help("Empty the Trash in the Finder to free the space")
-      }
+      UndoButtons(model: model)
       Spacer()
       Button("Move \(model.selected.reduce(0) { $0 + $1.bytes }.bytes) to Trash") {
         if needsDecision.isEmpty { clean() } else { isConfirming = true }
@@ -117,20 +121,17 @@ struct SpotlightView: View {
                 title: folder.shortPath, detail: folder.content.text,
                 value: "\(folder.items.formatted()) files")
             }
-          }
-        }
-        if !model.checksPersonalFolders {
-          Section("Not checked") {
-            HStack {
-              Row(
-                title: "Documents and Desktop",
-                detail:
-                  "Check them if you keep code projects there. macOS asks for permission first.",
-                value: "")
-              Button("Check") { Task { await model.checkPersonalFolders() } }
+            .contextMenu {
+              if folder.suggested {
+                Button("Always Keep in Spotlight") {
+                  Task { await model.keep(folder.url, true, for: .spotlight) }
+                }
+              }
             }
           }
         }
+        if !model.checksPersonalFolders { PersonalFoldersSection(model: model) }
+        KeptSection(model: model, folders: model.keptInSpotlight, purpose: .spotlight)
         if !model.excluded.isEmpty {
           Section("Excluded from Spotlight") {
             ForEach(model.excluded, id: \.self) { folder in
@@ -233,7 +234,7 @@ struct StartupView: View {
   }
 }
 
-private struct Row: View {
+struct Row: View {
   let title: String
   let detail: String
   let value: String
@@ -252,7 +253,56 @@ private struct Row: View {
   }
 }
 
-private struct ActionBar<Content: View>: View {
+struct UndoButtons: View {
+  let model: Model
+
+  var body: some View {
+    if !model.undoable.isEmpty {
+      Button("Put Last Cleanup Back") { Task { await model.undo() } }
+      Button("Open Trash") {
+        NSWorkspace.shared.open(model.engine.home.appendingPathComponent(".Trash"))
+      }
+      .help("Empty the Trash in the Finder to free the space")
+    }
+  }
+}
+
+/// The folders that zeroframe leaves alone, with a way to change the list.
+struct KeptSection: View {
+  let model: Model
+  let folders: KeptFolders
+  let purpose: KeepList.Purpose
+
+  var body: some View {
+    Section {
+      ForEach(folders.paths.sorted(), id: \.self) { path in
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
+        HStack {
+          Text(printable(folder.shortPath))
+          Spacer()
+          Button("Remove") { Task { await model.keep(folder, false, for: purpose) } }
+        }
+        .padding(.vertical, 4)
+      }
+      Button("Add Folder…", action: add)
+    } header: {
+      Text(purpose == .cleanup ? "Always kept" : "Always in Spotlight")
+    } footer: {
+      Text("Zeroframe never recommends these folders. Right-click a row above to add it.")
+    }
+  }
+
+  private func add() {
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = false
+    panel.canChooseDirectories = true
+    panel.prompt = "Always Keep"
+    guard panel.runModal() == .OK, let folder = panel.url else { return }
+    Task { await model.keep(folder, true, for: purpose) }
+  }
+}
+
+struct ActionBar<Content: View>: View {
   @ViewBuilder let content: Content
 
   var body: some View {

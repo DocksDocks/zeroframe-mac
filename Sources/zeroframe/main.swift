@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import ZeroframeKit
 
-let version = "0.3.0"
+let version = "0.4.0"
 let help = """
   zeroframe \(version): careful cleanup for macOS
 
@@ -11,6 +11,13 @@ let help = """
         --dry-run                     Show the plan and stop
         --yes                         Do not ask
     zeroframe undo                    Put the last cleanup back from the Trash
+    zeroframe projects                Show build folders of your projects and their last use
+        --unused <days>               Only projects without a change for this long
+        --clean                       Move their build folders to the Trash after you confirm
+        --personal                    Also check Documents and Desktop; macOS asks first
+        --yes                         Do not ask
+    zeroframe keep [folder ...]       Never clean these folders; without a name, show the list
+    zeroframe unkeep <folder ...>     Remove folders from the keep list
     zeroframe spotlight               Show which folders fill the Spotlight index
         --personal                    Also check Documents and Desktop; macOS asks first
     zeroframe exclude [folder ...]    Exclude folders from Spotlight after you confirm
@@ -115,6 +122,32 @@ func undo() throws {
   report(result, verb: "Put back")
 }
 
+func projects(unusedDays: Int, personal: Bool, clean: Bool, yes: Bool) throws {
+  let projects = ProjectScanner(home: home).projects(includingPersonal: personal)
+    .filter { $0.isUnused(forDays: unusedDays) }
+  for project in projects {
+    let kinds = Set(project.artifacts.map(\.kind)).sorted().joined(separator: ", ")
+    print(
+      rightColumn(size(project.bytes), sizeWidth),
+      column(project.lastUsed.formatted(date: .numeric, time: .omitted), sizeWidth + 2),
+      printable(project.url.path))
+    print(
+      column("", sizeWidth), column("", sizeWidth + 2),
+      project.refusal.map { "SKIPPED: \($0.text)" } ?? kinds)
+  }
+  let ready = projects.filter { $0.refusal == nil }
+  let total = size(ready.reduce(0) { $0 + $1.bytes })
+  print("\n\(ready.count) projects, \(total). The tools build these folders again.")
+  guard clean, !ready.isEmpty, yes || confirm("Move them to the Trash?") else { return }
+  report(try Cleaner(home: home).clean(ready), verb: "Moved to the Trash")
+}
+
+func keep(_ names: [String]) throws {
+  let list = KeepList(home: home)
+  for name in names { try list.set(folder(name), kept: true, for: .cleanup) }
+  for path in list.folders(for: .cleanup).paths.sorted() { print(printable(path)) }
+}
+
 @discardableResult
 func spotlight(personal: Bool = false) -> [IndexedFolder] {
   print("Counting. The first count can take 20 seconds.\n")
@@ -192,6 +225,11 @@ do {
   case .scan: scan()
   case .clean(let ids, let dryRun, let yes): try clean(ids: ids, dryRun: dryRun, yes: yes)
   case .undo: try undo()
+  case .projects(let days, let personal, let clean, let yes):
+    try projects(unusedDays: days, personal: personal, clean: clean, yes: yes)
+  case .keep(let folders): try keep(folders)
+  case .unkeep(let folders):
+    for name in folders { try KeepList(home: home).set(folder(name), kept: false, for: .cleanup) }
   case .spotlight(let personal): spotlight(personal: personal)
   case .exclude(let folders, let yes): exclude(folders, yes: yes)
   case .include(let folders): setExclusion(of: folders.map(folder), excluded: false)

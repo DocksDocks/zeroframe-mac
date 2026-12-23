@@ -18,10 +18,12 @@ public struct Finding: Sendable {
 public struct Scanner: Sendable {
   let paths: PathGuard
   let usage: UsageProbe
+  let kept: KeptFolders
 
   public init(home: URL, usage: UsageProbe = .system) {
     paths = PathGuard(home: home)
     self.usage = usage
+    kept = KeepList(home: home).folders(for: .cleanup)
   }
 
   /// Items that exist, largest first. Reads only.
@@ -66,12 +68,11 @@ public struct Scanner: Sendable {
   }
 
   private func use(of item: CatalogItem, _ folders: [FoundFolder], open: [OpenFile]) -> Refusal? {
+    if folders.contains(where: { kept.contains($0.url) }) { return .kept }
     if let app = item.bundleIDs.lazy.compactMap(usage.runningApp).first {
       return .appRunning(app)
     }
-    let roots = folders.map { $0.url.path }
-    return open.first { file in
-      roots.contains { file.path == $0 || file.path.hasPrefix($0 + "/") }
-    }.map { .inUse($0.process) }
+    return open.first { file in folders.contains { file.isInside($0.url) } }
+      .map { .inUse($0.process) }
   }
 }

@@ -31,6 +31,10 @@ public struct OpenFile: Sendable {
     self.process = process
   }
 
+  func isInside(_ folder: URL) -> Bool {
+    path == folder.path || path.hasPrefix(folder.path + "/")
+  }
+
   /// Files that each process of the current user holds open, the program that
   /// it runs, and its working folder. A running program is not an open file.
   static func all() -> [OpenFile] {

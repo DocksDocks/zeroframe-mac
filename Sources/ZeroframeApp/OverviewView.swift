@@ -11,6 +11,7 @@ struct OverviewView: View {
         header
         spotlightCard
         cleanupCard
+        projectsCard
         startupCard
       }
       .padding(24)
@@ -21,6 +22,8 @@ struct OverviewView: View {
 
   private var canExclude: Bool { model.engine.exclusions != nil && !model.suggested.isEmpty }
   private var canClean: Bool { !model.recommended.isEmpty }
+
+  private var oldProjects: [Project] { model.projects(unusedForDays: UnusedAge.month.days) }
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 12) {
@@ -53,7 +56,7 @@ struct OverviewView: View {
 
   private var title: String {
     if model.isScanning { return "Checking this Mac…" }
-    let count = [canExclude, canClean].count(where: \.self)
+    let count = [canExclude, canClean, !oldProjects.isEmpty].count(where: \.self)
     return switch count {
     case 0: "This Mac looks good"
     case 1: "1 recommendation"
@@ -118,6 +121,28 @@ struct OverviewView: View {
       if model.findings?.isEmpty == false { Button("Choose…") { page = .cleanup } }
     }
     .disabled(model.isWorking)
+  }
+
+  private var projectsCard: some View {
+    let unused = oldProjects
+    let bytes = unused.reduce(0) { $0 + $1.bytes }
+    return Card(
+      icon: "hammer", tint: .purple, isChecking: model.projects == nil,
+      title: unused.isEmpty
+        ? "No build folder of an old project"
+        : "\(bytes.bytes) of build folders in \(unused.count) old projects",
+      detail: unused.isEmpty
+        ? ""
+        : "You did not change these projects for a month. Their tools can build or download "
+          + "these folders again. Your own files stay."
+    ) {
+      if !unused.isEmpty {
+        Button("Choose…") {
+          model.selectedProjects = Set(unused.map(\.url))
+          page = .projects
+        }
+      }
+    }
   }
 
   private var startupCard: some View {

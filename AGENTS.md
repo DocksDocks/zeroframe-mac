@@ -6,8 +6,10 @@
   The README promises that zeroframe has none of them.
 - `SpotlightExclusions.swift` is the only file that may use private macOS functions.
 - A check that starts by itself must not touch a place that makes macOS ask the user (`guarded` in
-  `Spotlight.swift`, `Library/Containers`, network disks). Even a Spotlight count there causes the
+  `HomeFolders.swift`, `Library/Containers`, network disks). Even a Spotlight count there causes the
   question. After a change to a check, open the app and make sure that macOS asks nothing.
+- An `ArtifactRule` needs a file that proves that a tool can build the folder again. A folder name alone
+  is no proof.
 - Before you add a catalog item, read the documentation of the owner. If the owner forbids direct
   changes to its cache, add an `OwnerCommand` instead.
 - An item is `safe` only if its owner builds or downloads all of it again without help from the user.

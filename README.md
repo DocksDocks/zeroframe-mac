@@ -13,8 +13,10 @@ It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) fo
   until you empty the Trash.
 - **It never uses the network** and has no dependencies.
 - **It never needs a password** or administrator rights.
-- **It cleans only a fixed list** of folders in your home folder. The list is one readable file:
-  [`Catalog.swift`](Sources/ZeroframeKit/Catalog.swift).
+- **It cleans only known folders** in your home folder: the caches in
+  [`Catalog.swift`](Sources/ZeroframeKit/Catalog.swift), and build folders of your projects that match a
+  rule in [`Projects.swift`](Sources/ZeroframeKit/Projects.swift).
+- **It leaves alone what you want to keep.** Right-click a row and select **Always Keep**.
 - **It skips a folder** that belongs to another user, is on another disk, or goes through a symbolic
   link. It also skips a folder while a program runs from it, works in it, or has a file open in it.
 
@@ -44,6 +46,7 @@ To keep the app, move `build/Zeroframe.app` to your Applications folder.
 | --- | --- |
 | Overview | Shows the recommendations. One button applies each of them, or both at once |
 | Cleanup | Shows each cache, its size, and what comes back. **Put Last Cleanup Back** undoes it |
+| Projects | Shows build folders of your projects. Selects all that you did not change for a week, a month, or longer |
 | Spotlight | Excludes folders from the Spotlight index. **Search Again** undoes it |
 | Startup | Shows what starts by itself and who signed it. **Mark as Known** hides what you trust |
 
@@ -58,6 +61,9 @@ To keep the app, move `build/Zeroframe.app` to your Applications folder.
 | `zeroframe clean` | Moves the caches to the Trash after you type `yes` | Files |
 | `zeroframe clean npm chrome` | Cleans only the items that you name | Files |
 | `zeroframe undo` | Puts the last cleanup back | Files |
+| `zeroframe projects --unused 30` | Shows build folders of projects without a change for 30 days | Nothing |
+| `zeroframe projects --unused 30 --clean` | Moves these build folders to the Trash after you type `yes` | Files |
+| `zeroframe keep ~/projects/app` | Never cleans a folder. `unkeep` ends that | A setting |
 | `zeroframe spotlight` | Shows which folders fill the Spotlight index | Nothing |
 | `zeroframe exclude` | Excludes the developer folders, or the folders that you name, from Spotlight | A setting |
 | `zeroframe include ~/projects` | Lets Spotlight search a folder again | A setting |
@@ -79,6 +85,18 @@ command). macOS then asks for your permission.
   clean it. `scan` shows the command for you to run.
 
 The space becomes free when you empty the Trash.
+
+### Projects
+
+A project counts as used after a change of a file, a commit, or a build. Zeroframe offers a build
+folder only if:
+
+- a file beside it proves that a tool can make it again, for example `Cargo.toml` for `target`, or a
+  lock file for `node_modules`
+- git tracks no file in it
+- no program works in the project
+
+After a cleanup, run the install or build command of the project again when you need it.
 
 ### Spotlight
 

@@ -24,6 +24,7 @@ struct ZeroframeApp: App {
 enum Page: String, CaseIterable, Identifiable {
   case overview = "Overview"
   case cleanup = "Cleanup"
+  case projects = "Projects"
   case spotlight = "Spotlight"
   case startup = "Startup"
 
@@ -33,6 +34,7 @@ enum Page: String, CaseIterable, Identifiable {
     switch self {
     case .overview: "sparkles"
     case .cleanup: "trash"
+    case .projects: "hammer"
     case .spotlight: "magnifyingglass"
     case .startup: "power"
     }
@@ -54,6 +56,7 @@ struct MainView: View {
         switch page {
         case .overview: OverviewView(model: model, page: $page)
         case .cleanup: CleanupView(model: model)
+        case .projects: ProjectsView(model: model)
         case .spotlight: SpotlightView(model: model)
         case .startup: StartupView(model: model)
         }
@@ -91,7 +94,7 @@ struct MainView: View {
 
   private func badge(for page: Page) -> Int {
     switch page {
-    case .overview: 0
+    case .overview, .projects: 0
     case .cleanup: model.recommended.count
     case .spotlight: model.suggested.count
     case .startup: model.startupToReview.count
