@@ -9,6 +9,14 @@ extension DisplayMode {
   var pixelText: String { "\(pixelWidth) × \(pixelHeight)" }
 }
 
+extension DisplayController {
+  /// Says why the gaming mode cannot turn on.
+  var gamingHint: String {
+    displays.contains { $0.isBuiltIn && $0.isOn }
+      ? "Already at the lowest resolution" : "Choose a resolution first"
+  }
+}
+
 /// All displays side by side, as on the desk. A click asks to turn one on or
 /// off.
 struct DeskPicture: View {
@@ -163,6 +171,41 @@ private struct DisplayButtonStyle: ButtonStyle {
     configuration.label
       .scaleEffect(configuration.isPressed ? 0.96 : 1)
       .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+  }
+}
+
+/// A switch that changes a display.
+///
+/// A display change in the middle of the animation leaves a switch without its
+/// knob. So the change waits for the animation, and then the switch is new.
+struct DisplaySwitch<Label: View>: View {
+  let isOn: Bool
+  let change: (Bool) -> Void
+  @ViewBuilder let label: Label
+  @State private var chosen: Bool?
+  @State private var version = 0
+
+  var body: some View {
+    LabeledContent {
+      Toggle(isOn: Binding(get: { chosen ?? isOn }, set: { choose($0) })) { label }
+        .labelsHidden()
+        .toggleStyle(.switch)
+        .controlSize(.mini)
+        .id(version)
+    } label: {
+      label
+    }
+  }
+
+  private func choose(_ isOn: Bool) {
+    guard chosen == nil else { return }
+    chosen = isOn
+    Task {
+      try? await Task.sleep(for: .milliseconds(350))
+      change(isOn)
+      chosen = nil
+      version += 1
+    }
   }
 }
 

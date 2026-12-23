@@ -56,7 +56,7 @@ public struct DisplaySystem {
         names[id.uint32Value] = screen.localizedName
       }
     }
-    return attached.sorted().map { id in
+    let displays = attached.sorted().map { id in
       let isBuiltIn = CGDisplayIsBuiltin(id) != 0
       let vendor = CGDisplayVendorNumber(id)
       let model = CGDisplayModelNumber(id)
@@ -66,9 +66,34 @@ public struct DisplaySystem {
         name: names[id] ?? "", isBuiltIn: isBuiltIn, isOn: active.contains(id),
         isOnline: online.contains(id),
         sleeps: online.contains(id) && CGDisplayIsAsleep(id) != 0,
-        isReal: isBuiltIn || vendor != 0 || model != 0,
+        isReal: isBuiltIn || isReal(vendor: vendor, model: model),
         mode: CGDisplayCopyDisplayMode(id).map(DisplayMode.init))
     }
+    return addingHiddenBuiltIn(to: displays, isLaptop: readLid() != nil)
+  }
+
+  /// False for the two entries that macOS adds without a display. The second
+  /// one replaces the last display that was unplugged.
+  nonisolated static func isReal(vendor: UInt32, model: UInt32) -> Bool {
+    let unknown: UInt32 = 0x756E_6B6E  // "unkn"
+    let virtual: UInt32 = 0x7669_7274  // "virt"
+    return (vendor, model) != (0, 0) && (vendor, model) != (unknown, virtual)
+  }
+
+  /// macOS lists a built-in display that is off only while a real display is
+  /// there. After an unplug it hides the one display that can still help.
+  nonisolated static func addingHiddenBuiltIn(
+    to displays: [Display], isLaptop: Bool
+  ) -> [Display] {
+    guard isLaptop, !displays.contains(where: { $0.isBuiltIn || ($0.isReal && $0.isOnline) })
+    else { return displays }
+    /// The number of the built-in display on every Mac with Apple silicon.
+    let builtIn: CGDirectDisplayID = 1
+    return displays + [
+      Display(
+        id: builtIn, key: "built-in", name: "", isBuiltIn: true, isOn: false, isOnline: false,
+        sleeps: false, isReal: true, mode: nil)
+    ]
   }
 
   private typealias List = (

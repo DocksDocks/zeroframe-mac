@@ -137,6 +137,38 @@ private final class Desk {
     #expect(desk.isOn[Desk.laptop] == true)
   }
 
+  /// The state that macOS 26.5 reported after a real unplug.
+  @Test func findsTheBuiltInDisplayThatMacOSHidesAfterAnUnplug() throws {
+    func display(_ id: UInt32, vendor: UInt32, model: UInt32) -> Display {
+      Display(
+        id: id, key: "\(id)", name: "", isBuiltIn: false, isOn: true, isOnline: true,
+        sleeps: false, isReal: DisplaySystem.isReal(vendor: vendor, model: model), mode: nil)
+    }
+    let placeholder = display(31, vendor: 1_970_170_734, model: 1_986_622_068)
+    let monitor = display(2, vendor: 4268, model: 41218)
+
+    let unplugged = DisplaySystem.addingHiddenBuiltIn(to: [placeholder], isLaptop: true)
+    let builtIn = try #require(unplugged.first { $0.isBuiltIn })
+    #expect(builtIn.id == 1 && !builtIn.isOn)
+
+    let connected = DisplaySystem.addingHiddenBuiltIn(to: [monitor], isLaptop: true)
+    #expect(connected == [monitor])
+    let desktop = DisplaySystem.addingHiddenBuiltIn(to: [placeholder], isLaptop: false)
+    #expect(desktop == [placeholder])
+  }
+
+  @Test func thePlaceholderAfterAnUnplugDoesNotKeepTheBuiltInDisplayOff() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = desk.controller(test)
+    #expect(desk.isOn[Desk.laptop] == false)
+    desk.isOn[Desk.monitor] = nil
+    desk.hasEmptyEntry = true
+    controller.evaluate()
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
   @Test func anEmptyEntryIsNoReasonToTurnTheBuiltInDisplayOff() throws {
     let test = try TestHome()
     let desk = Desk()
@@ -332,11 +364,6 @@ private final class Desk {
     let test = try TestHome()
     let desk = Desk()
     let controller = desk.controller(test)
-    let laptop = try #require(controller.displays.first)
-    controller.setGaming(true)
-    #expect(!controller.gamingIsOn)
-
-    controller.setGamingMode(Desk.small, of: laptop)
     controller.setGaming(true)
     #expect(desk.modes[Desk.laptop] == Desk.small)
     #expect(controller.trial?.isForGames == true)
@@ -348,6 +375,22 @@ private final class Desk {
     controller.endTrial(keeping: true)
     #expect(controller.gamingIsOn)
     controller.stop()
+    #expect(desk.modes[Desk.laptop] == Desk.native)
+  }
+
+  @Test func aChoiceForOneDisplayLeavesTheOtherAlone() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    let slow = Desk.mode(1920, 1080, scale: 1, 60)
+    desk.isOn[Desk.monitor] = true
+    desk.modes[Desk.monitor] = Desk.mode(1920, 1080, scale: 1, 144)
+    let controller = desk.controller(test)
+    controller.setTurnsOffBuiltIn(false)
+    controller.evaluate()
+    controller.setGamingMode(slow, of: try #require(controller.displays.first { !$0.isBuiltIn }))
+    controller.setGaming(true)
+    controller.endTrial(keeping: true)
+    #expect(desk.modes[Desk.monitor] == slow)
     #expect(desk.modes[Desk.laptop] == Desk.native)
   }
 

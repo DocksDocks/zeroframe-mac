@@ -40,6 +40,8 @@ public final class DisplayController {
   @ObservationIgnored private var modeCache: [Display.ID: [DisplayMode]] = [:]
   private var gameWasRunning = false
   private var failures = 0
+  /// Changes without a quiet check between them.
+  private var changesInARow = 0
   private var nextCheck: Task<Void, Never>?
   private var trialEnd: Task<Void, Never>?
   private var events: SystemEvents?
@@ -104,7 +106,7 @@ public final class DisplayController {
   /// macOS remembers one mode for each combination of displays. So this change
   /// can also change the mode of every other display.
   private func turn(_ id: Display.ID, on: Bool, _ system: DisplaySystem) throws {
-    let before = try system.displays().filter(\.isOn)
+    let before = try system.displays().filter { $0.isOn && $0.isReal }
     try system.turn(id, on)
     for display in before {
       formerModes[display.id] = formerModes[display.id] ?? lastingMode(of: display)
@@ -153,8 +155,11 @@ public final class DisplayController {
       failures += 1
     }
     refresh()
-    // The modes are only final when macOS finished the change.
-    if didChange { return evaluateSoon() }
+    // The modes are only final when macOS finished the change. A change that
+    // never takes effect must not repeat without end.
+    changesInARow = didChange ? changesInARow + 1 : 0
+    let quickRepeats = 5
+    if didChange, changesInARow <= quickRepeats { return evaluateSoon() }
     arrange()
     if let pause { evaluateSoon(after: pause) } else { nextCheck?.cancel() }
   }
@@ -347,13 +352,24 @@ public final class DisplayController {
     gamesChanged()
   }
 
-  /// The gaming mode works only on displays with a chosen mode.
-  public var canGame: Bool { displays.contains { $0.isOn && gamingMode(of: $0) != nil } }
+  /// The modes that the gaming mode sets. Without a choice of the user, this is
+  /// the lowest mode of the built-in display, which has the most pixels.
+  public var gamingPlan: [String: DisplayMode] {
+    let on = displays.filter(\.isOn)
+    let chosen = settings.gamingModes.filter { key, _ in on.contains { $0.key == key } }
+    guard chosen.isEmpty, let builtIn = on.first(where: \.isBuiltIn),
+      let everyday = everydayMode(of: builtIn),
+      let lowest = DisplayModes.gaming(for: everyday, in: modes(of: builtIn)).first
+    else { return chosen }
+    return [builtIn.key: lowest]
+  }
 
   public func setGaming(_ isOn: Bool) {
     guard isOn != gamingIsOn else { return }
     if trial != nil { endTrial(keeping: false) }
-    gamingIsOn = isOn && canGame
+    let plan = gamingPlan
+    if isOn { save { $0.gamingModes.merge(plan) { chosen, _ in chosen } } }
+    gamingIsOn = isOn && !plan.isEmpty
     if !isOn {
       for display in displays where display.isOn {
         if let mode = everydayModes[display.id] { attempt { try $0.setMode(display.id, mode) } }

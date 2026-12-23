@@ -21,7 +21,7 @@ struct DisplayPage: View {
         .padding(.vertical, 12)
         TrialBanner(display: display)
         ProblemText(display: display)
-        Toggle(isOn: Binding(get: { isOn }, set: { turn($0) })) {
+        DisplaySwitch(isOn: isOn, change: turn) {
           Text("Zeroframe Display")
           Text("Shows the controls in the menu bar and starts at login. No password needed.")
         }
@@ -61,7 +61,9 @@ struct DisplayPage: View {
   @ViewBuilder private var builtInSection: some View {
     if let builtIn = display.displays.first(where: \.isBuiltIn) {
       Section(builtIn.name) {
-        Toggle(isOn: turnsOff) {
+        DisplaySwitch(
+          isOn: display.settings.turnsOffBuiltIn, change: display.setTurnsOffBuiltIn
+        ) {
           Text("Turn off while an external display is connected")
           Text("It comes back when you unplug the display, lock the Mac, or let it sleep.")
         }
@@ -72,18 +74,13 @@ struct DisplayPage: View {
     }
   }
 
-  private var turnsOff: Binding<Bool> {
-    Binding(
-      get: { display.settings.turnsOffBuiltIn }, set: { display.setTurnsOffBuiltIn($0) })
-  }
-
   private func externalSection(_ external: Display) -> some View {
     Section(external.name) {
-      Toggle(
-        "On",
-        isOn: Binding(
-          get: { external.isOn }, set: { display.turnExternal(external.id, on: $0) })
-      )
+      DisplaySwitch(isOn: external.isOn) {
+        display.turnExternal(external.id, on: $0)
+      } label: {
+        Text("On")
+      }
       .disabled(!display.canSwitch(external))
       if external.isOn {
         ModePickers(controller: display, display: external).disabled(display.gamingIsOn)
@@ -93,16 +90,14 @@ struct DisplayPage: View {
 
   private var gamingSection: some View {
     Section {
-      Toggle(
-        isOn: Binding(get: { display.gamingIsOn }, set: { display.setGaming($0) })
-      ) {
+      DisplaySwitch(isOn: display.gamingIsOn, change: display.setGaming) {
         Text("Gaming mode")
         Text(
-          display.canGame
-            ? "Games draw fewer pixels, so they can draw more frames."
-            : "Choose a gaming resolution for a display that is on.")
+          display.gamingPlan.isEmpty
+            ? display.gamingHint
+            : "Games draw fewer pixels, so they can draw more frames.")
       }
-      .disabled(!display.canGame)
+      .disabled(display.gamingPlan.isEmpty)
       Toggle(
         isOn: Binding(
           get: { display.settings.followsGames }, set: { display.setFollowsGames($0) })
