@@ -263,7 +263,7 @@ struct ModePickers: View {
     if let current = display.mode {
       Picker("Resolution", selection: size(current)) {
         ForEach(DisplayModes.sizes(in: modes), id: \.self) { mode in
-          Text(mode.sizeText + (looksCoarse(mode, modes) ? " (low resolution)" : "")).tag(mode)
+          Text(mode.sizeText + (looksCoarse(mode, modes) ? " (low res)" : "")).tag(mode)
         }
       }
       Picker("Refresh rate", selection: rate(current)) {

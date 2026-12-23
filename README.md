@@ -7,7 +7,7 @@ It also controls your displays from the menu bar: see [Zeroframe Display](#zerof
 
 It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) for Windows 11.
 
-![The Overview page of Zeroframe with one recommendation](docs/overview.png)
+![The Overview page of Zeroframe with three recommendations](docs/overview.png)
 
 ## Safety
 
@@ -132,7 +132,11 @@ also happens after an update of the program. The mark does not cover other files
 
 ### Zeroframe Display
 
-![The Display page of Zeroframe with the gaming mode on](docs/display.png)
+<p align="center">
+  <img src="docs/display.png" width="68%" alt="The Display page of Zeroframe with the gaming mode on">
+  &nbsp;
+  <img src="docs/widget.png" width="26%" alt="The menu bar panel of Zeroframe Display">
+</p>
 
 It is off until you turn it on in the **Display** page. Then it shows its controls in the menu bar and
 starts at login. It needs a Mac with Apple silicon.
