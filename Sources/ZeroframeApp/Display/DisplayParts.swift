@@ -72,8 +72,12 @@ struct DeskPicture: View {
     .frame(maxWidth: .infinity)
   }
 
+  static let cannotTurnBuiltInOff =
+    "This Mac cannot turn its built-in display on again reliably, so it always stays on."
+
   private func help(for display: Display) -> String {
     guard controller.settings.isOn else { return display.name }
+    if display.isBuiltIn, !controller.canTurnBuiltInOff { return Self.cannotTurnBuiltInOff }
     guard controller.canSwitch(display) else { return "\(display.name): one display must stay on" }
     return "Turn \(display.name) \(display.isOn ? "off" : "on")"
   }

@@ -65,8 +65,12 @@ struct DisplayPage: View {
           isOn: display.settings.turnsOffBuiltIn, change: display.setTurnsOffBuiltIn
         ) {
           Text("Turn off while an external display is connected")
-          Text("It comes back when you unplug the display, lock the Mac, or let it sleep.")
+          Text(
+            display.canTurnBuiltInOff
+              ? "It comes back when you unplug the display, lock the Mac, or let it sleep."
+              : DeskPicture.cannotTurnBuiltInOff)
         }
+        .disabled(!display.canTurnBuiltInOff)
         if builtIn.isOn {
           ModePickers(controller: display, display: builtIn).disabled(display.gamingIsOn)
         }

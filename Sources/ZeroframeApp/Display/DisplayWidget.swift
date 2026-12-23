@@ -42,6 +42,7 @@ struct DisplayWidget: View {
       ) {
         Text("Turn off built-in with external").frame(maxWidth: .infinity, alignment: .leading)
       }
+      .disabled(!display.canTurnBuiltInOff)
       ForEach(display.displays.filter(\.isOn), content: pickers)
       Divider()
       Button("Quit Zeroframe") { NSApp.terminate(nil) }

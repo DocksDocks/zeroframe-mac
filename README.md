@@ -147,6 +147,16 @@ starts at login. It needs a Mac with Apple silicon.
   of the pixels of a 14-inch MacBook Pro. You can turn it on while a game runs, or let Zeroframe do it.
   The frame rate rises only in games that use the resolution of the display.
 
+It is made for any monitor on a cable, and also for several at the same time. It reads the resolutions
+and refresh rates from the monitor itself. Two limits protect you from a black screen:
+
+- AirPlay, Sidecar, DisplayLink, and virtual displays do not turn the built-in display off.
+- On a MacBook with the basic M3 chip, the built-in display always stays on. macOS
+  [often cannot turn it on again](https://github.com/waydabber/BetterDisplay/issues/4723) there.
+
+So far, it was tested on one Mac: a MacBook Pro with M4 Pro and one HDMI monitor. If something goes wrong
+with your monitor, please open an issue with the output of `zeroframe display`.
+
 > [!IMPORTANT]
 > If the screen stays black, connect the external display again. You can also unplug every external
 > display and restart the Mac.

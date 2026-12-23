@@ -11,6 +11,7 @@ private final class Desk {
   static let small = mode(1920, 1200, scale: 1, 120)
   static let laptop: CGDirectDisplayID = 1
   static let monitor: CGDirectDisplayID = 2
+  static let secondMonitor: CGDirectDisplayID = 3
 
   var isOn: [CGDirectDisplayID: Bool] = [laptop: true]
   var modes: [CGDirectDisplayID: DisplayMode] = [
@@ -23,6 +24,10 @@ private final class Desk {
   var refusesToTurnOn = false
   /// The empty entry that macOS adds without a real display.
   var hasEmptyEntry = false
+  /// A display of a remote-control app, for example.
+  var hasVirtualDisplay = false
+  var monitorHidesItsCable = false
+  var canTurnBuiltInOff = true
   /// The mode that macOS remembers for the monitor and gives it after a change.
   var remembered: DisplayMode?
   private(set) var changes: [String] = []
@@ -40,13 +45,20 @@ private final class Desk {
           Display(
             id: id, key: "display-\(id)", name: "", isBuiltIn: id == Self.laptop,
             isOn: isOn[id] == true, isOnline: isOn[id] == true || id == Self.monitor,
-            sleeps: false, isReal: true, mode: modes[id])
+            sleeps: false, isReal: true, hasCable: id != Self.laptop && !monitorHidesItsCable,
+            mode: modes[id])
+        }
+        if hasVirtualDisplay {
+          list.append(
+            Display(
+              id: 8, key: "virtual", name: "Virtual", isBuiltIn: false, isOn: true, isOnline: true,
+              sleeps: false, isReal: true, hasCable: false, mode: nil))
         }
         if hasEmptyEntry {
           list.append(
             Display(
               id: 9, key: "0-0-0", name: "", isBuiltIn: false, isOn: true, isOnline: true,
-              sleeps: false, isReal: false, mode: nil))
+              sleeps: false, isReal: false, hasCable: false, mode: nil))
         }
         return list
       },
@@ -63,7 +75,8 @@ private final class Desk {
       },
       setMode: { [self] id, mode in modes[id] = mode },
       lidIsClosed: { [self] in lidIsClosed }, sessionIsActive: { [self] in sessionIsActive },
-      rival: { [self] in rival }, gameIsRunning: { [self] in gameIsRunning })
+      rival: { [self] in rival }, gameIsRunning: { [self] in gameIsRunning },
+      canTurnBuiltInOff: canTurnBuiltInOff)
   }
 
   func controller(_ test: TestHome) -> DisplayController {
@@ -139,22 +152,80 @@ private final class Desk {
 
   /// The state that macOS 26.5 reported after a real unplug.
   @Test func findsTheBuiltInDisplayThatMacOSHidesAfterAnUnplug() throws {
-    func display(_ id: UInt32, vendor: UInt32, model: UInt32) -> Display {
+    func display(_ id: UInt32, vendor: UInt32, model: UInt32, hasCable: Bool) -> Display {
       Display(
         id: id, key: "\(id)", name: "", isBuiltIn: false, isOn: true, isOnline: true,
-        sleeps: false, isReal: DisplaySystem.isReal(vendor: vendor, model: model), mode: nil)
+        sleeps: false, isReal: DisplaySystem.isReal(vendor: vendor, model: model),
+        hasCable: hasCable, mode: nil)
     }
-    let placeholder = display(31, vendor: 1_970_170_734, model: 1_986_622_068)
-    let monitor = display(2, vendor: 4268, model: 41218)
+    let placeholder = display(31, vendor: 1_970_170_734, model: 1_986_622_068, hasCable: false)
+    let monitor = display(2, vendor: 4268, model: 41218, hasCable: true)
+    #expect(!placeholder.isReal && monitor.isReal)
 
-    let unplugged = DisplaySystem.addingHiddenBuiltIn(to: [placeholder], isLaptop: true)
+    let unplugged = DisplaySystem.addingHiddenBuiltIn(to: [placeholder], lidIsOpen: true)
     let builtIn = try #require(unplugged.first { $0.isBuiltIn })
     #expect(builtIn.id == 1 && !builtIn.isOn)
 
-    let connected = DisplaySystem.addingHiddenBuiltIn(to: [monitor], isLaptop: true)
+    let connected = DisplaySystem.addingHiddenBuiltIn(to: [monitor], lidIsOpen: true)
     #expect(connected == [monitor])
-    let desktop = DisplaySystem.addingHiddenBuiltIn(to: [placeholder], isLaptop: false)
-    #expect(desktop == [placeholder])
+    let closed = DisplaySystem.addingHiddenBuiltIn(to: [placeholder], lidIsOpen: false)
+    #expect(closed == [placeholder])
+  }
+
+  @Test func onlyAMonitorOnACableTurnsTheBuiltInDisplayOff() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.hasVirtualDisplay = true
+    let controller = desk.controller(test)
+    #expect(desk.isOn[Desk.laptop] == true)
+    #expect(controller.problem?.contains("cable") == true)
+
+    desk.isOn[Desk.monitor] = true
+    controller.evaluate()
+    #expect(desk.isOn[Desk.laptop] == false)
+    #expect(controller.problem == nil)
+
+    // The virtual display stays after the unplug, but nobody sees it.
+    desk.isOn[Desk.monitor] = nil
+    controller.evaluate()
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
+  @Test func aMonitorThatHidesItsCableInSleepStaysConnected() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    let controller = desk.controller(test)
+    desk.monitorHidesItsCable = true
+    controller.evaluate()
+    #expect(desk.changes == ["1 off"])
+  }
+
+  @Test func theBuiltInDisplayWaitsForTheLastOfSeveralMonitors() throws {
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    desk.isOn[Desk.secondMonitor] = true
+    let controller = desk.controller(test)
+    desk.isOn[Desk.monitor] = nil
+    controller.evaluate()
+    #expect(desk.isOn[Desk.laptop] == false)
+    desk.isOn[Desk.secondMonitor] = nil
+    controller.evaluate()
+    #expect(desk.isOn[Desk.laptop] == true)
+  }
+
+  @Test func aMacThatCannotTurnItOnAgainKeepsTheBuiltInDisplayOn() throws {
+    #expect(!DisplaySystem.canReturn(chip: "Apple M3"))
+    #expect(DisplaySystem.canReturn(chip: "Apple M3 Pro"))
+    let test = try TestHome()
+    let desk = Desk()
+    desk.isOn[Desk.monitor] = true
+    desk.canTurnBuiltInOff = false
+    let controller = desk.controller(test)
+    let laptop = try #require(controller.displays.first { $0.isBuiltIn })
+    #expect(!controller.canSwitch(laptop))
+    #expect(desk.changes.isEmpty)
   }
 
   @Test func thePlaceholderAfterAnUnplugDoesNotKeepTheBuiltInDisplayOff() throws {

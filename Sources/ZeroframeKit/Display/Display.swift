@@ -11,6 +11,9 @@ public struct Display: Equatable, Identifiable, Sendable {
   let sleeps: Bool
   /// False for the empty entry that macOS adds when no display is there.
   let isReal: Bool
+  /// True for a monitor on a cable. AirPlay, Sidecar, and virtual displays have
+  /// none, and nobody knows if a person sees them.
+  public let hasCable: Bool
   public let mode: DisplayMode?
 }
 

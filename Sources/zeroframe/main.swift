@@ -229,7 +229,7 @@ func display(rescue: Bool) {
     }
     print(
       column(display.isOn ? "on" : "off", sizeWidth), column(printable(display.name), nameWidth),
-      display.isOn ? mode ?? "" : "")
+      display.isOn ? mode ?? "" : "", display.isBuiltIn || display.hasCable ? "" : "(no cable)")
   }
   if let problem = controller.problem { fail(problem, code: EXIT_FAILURE) }
 }

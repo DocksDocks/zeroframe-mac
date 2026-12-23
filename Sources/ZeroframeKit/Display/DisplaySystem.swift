@@ -26,6 +26,9 @@ public struct DisplaySystem {
   /// The name of a running app that also turns displays off.
   var rival: @MainActor () -> String?
   var gameIsRunning: @MainActor () -> Bool
+  /// False for a Mac without a lid, and for one that often cannot turn its
+  /// built-in display on again.
+  var canTurnBuiltInOff: Bool
 
   /// Nil when this macOS version lacks the private functions, or on an Intel
   /// Mac, where they do not turn a display off.
@@ -38,7 +41,8 @@ public struct DisplaySystem {
         },
         setMode: { id, mode in try setMode(mode, of: id) },
         lidIsClosed: readLid, sessionIsActive: readSession, rival: findRival,
-        gameIsRunning: findGame)
+        gameIsRunning: findGame,
+        canTurnBuiltInOff: readLid() != nil && canReturn(chip: readChip()))
     #else
       return nil
     #endif
@@ -56,6 +60,7 @@ public struct DisplaySystem {
         names[id.uint32Value] = screen.localizedName
       }
     }
+    let cables = readCables()
     let displays = attached.sorted().map { id in
       let isBuiltIn = CGDisplayIsBuiltin(id) != 0
       let vendor = CGDisplayVendorNumber(id)
@@ -63,14 +68,58 @@ public struct DisplaySystem {
       let serial = CGDisplaySerialNumber(id)
       return Display(
         id: id, key: "\(vendor)-\(model)-\(serial == 0 ? CGDisplayUnitNumber(id) : serial)",
-        name: names[id] ?? "", isBuiltIn: isBuiltIn, isOn: active.contains(id),
+        name: names[id] ?? "", isBuiltIn: isBuiltIn,
+        // A mirror shows a picture, but macOS does not call it active.
+        isOn: active.contains(id) || (online.contains(id) && CGDisplayIsInMirrorSet(id) != 0),
         isOnline: online.contains(id),
         sleeps: online.contains(id) && CGDisplayIsAsleep(id) != 0,
         isReal: isBuiltIn || isReal(vendor: vendor, model: model),
+        hasCable: !isBuiltIn && cables.contains(Cable(vendor: vendor, model: model)),
         mode: CGDisplayCopyDisplayMode(id).map(DisplayMode.init))
     }
-    return addingHiddenBuiltIn(to: displays, isLaptop: readLid() != nil)
+    return addingHiddenBuiltIn(to: displays, lidIsOpen: readLid() == false)
   }
+
+  private struct Cable: Hashable {
+    let vendor: UInt32
+    let model: UInt32
+  }
+
+  /// The monitors that the graphics hardware sees on its ports.
+  private static func readCables() -> Set<Cable> {
+    var ports: io_iterator_t = 0
+    guard
+      IOServiceGetMatchingServices(
+        kIOMainPortDefault, IOServiceMatching("IOMobileFramebuffer"), &ports) == kIOReturnSuccess
+    else { return [] }
+    defer { IOObjectRelease(ports) }
+    var cables: Set<Cable> = []
+    while case let port = IOIteratorNext(ports), port != 0 {
+      defer { IOObjectRelease(port) }
+      let attributes = IORegistryEntryCreateCFProperty(
+        port, "DisplayAttributes" as CFString, kCFAllocatorDefault, 0)
+      let monitor = (attributes?.takeRetainedValue() as? [String: Any])?["ProductAttributes"]
+      guard let monitor = monitor as? [String: Any],
+        let vendor = monitor["LegacyManufacturerID"] as? NSNumber,
+        let model = monitor["ProductID"] as? NSNumber
+      else { continue }
+      cables.insert(Cable(vendor: vendor.uint32Value, model: model.uint32Value))
+    }
+    return cables
+  }
+
+  private static func readChip() -> String {
+    var size = 0
+    let name = "machdep.cpu.brand_string"
+    guard sysctlbyname(name, nil, &size, nil, 0) == 0 else { return "" }
+    var bytes = [UInt8](repeating: 0, count: size)
+    guard sysctlbyname(name, &bytes, &size, nil, 0) == 0 else { return "" }
+    return String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+  }
+
+  /// The basic M3 gives the connection of the built-in display to a second
+  /// monitor, and often cannot give it back. M3 Pro and M3 Max are fine.
+  nonisolated static func canReturn(chip: String) -> Bool { chip != "Apple M3" }
 
   /// False for the two entries that macOS adds without a display. The second
   /// one replaces the last display that was unplugged.
@@ -80,19 +129,20 @@ public struct DisplaySystem {
     return (vendor, model) != (0, 0) && (vendor, model) != (unknown, virtual)
   }
 
-  /// macOS lists a built-in display that is off only while a real display is
+  /// macOS lists a built-in display that is off only while another display is
   /// there. After an unplug it hides the one display that can still help.
   nonisolated static func addingHiddenBuiltIn(
-    to displays: [Display], isLaptop: Bool
+    to displays: [Display], lidIsOpen: Bool
   ) -> [Display] {
-    guard isLaptop, !displays.contains(where: { $0.isBuiltIn || ($0.isReal && $0.isOnline) })
-    else { return displays }
+    guard lidIsOpen, !displays.contains(where: { $0.isBuiltIn || $0.hasCable }) else {
+      return displays
+    }
     /// The number of the built-in display on every Mac with Apple silicon.
     let builtIn: CGDirectDisplayID = 1
     return displays + [
       Display(
         id: builtIn, key: "built-in", name: "", isBuiltIn: true, isOn: false, isOnline: false,
-        sleeps: false, isReal: true, mode: nil)
+        sleeps: false, isReal: true, hasCable: false, mode: nil)
     ]
   }
 

@@ -16,6 +16,8 @@ These measurements on a MacBook Pro with macOS 26.5 decide the rules in `Display
 | After a start without an external display, the built-in display works. | This is the way out when nothing else works. |
 | macOS refuses changes for a moment while the lock screen appears. | The app tries again after two seconds. |
 | macOS can list an empty display (vendor 0, model 0). | An empty display never counts as an external display. |
+| macOS lists virtual displays like real ones. | Only a display that the graphics hardware sees on a port (`IOMobileFramebuffer`) can turn the built-in display off. |
+| A mirrored display is not "active" for macOS, although it shows a picture. | A display in a mirror set counts as on. |
 | A change while the lid is closed also changes the external display. | With a closed lid, the app does not turn the built-in display off or on for a setting. |
 
 ## Rules
@@ -23,7 +25,9 @@ These measurements on a MacBook Pro with macOS 26.5 decide the rules in `Display
 Zeroframe turns the built-in display off only if all of these are true:
 
 - the user selected it
-- a real external display shows a picture
+- an external display on a cable shows a picture
+- the Mac does not have the basic M3 chip, which
+  [often cannot turn the display on again](https://github.com/waydabber/BetterDisplay/issues/4723)
 - the lid is open
 - the user is logged in, and the screen is not locked
 - the displays do not sleep
