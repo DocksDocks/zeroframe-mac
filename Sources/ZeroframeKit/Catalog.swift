@@ -31,8 +31,8 @@ public struct CatalogItem: Sendable {
   }
 }
 
-/// A cache whose owner says that only its own command may change it.
-/// Zeroframe shows the size and the command, and never runs it.
+/// Data that only its owner may change. Zeroframe shows the size and the way
+/// to remove it, and never does it.
 public struct OwnerCommand: Sendable {
   enum Place: Sendable {
     /// Relative to the home folder.
@@ -40,15 +40,32 @@ public struct OwnerCommand: Sendable {
     /// The bundle identifier of an app whose data macOS guards. A look at its
     /// size would make macOS ask the user, so the size stays unknown.
     case app(String)
+    /// All entries of a folder outside of the home folder with this name.
+    case system(folder: String, prefix: String)
+  }
+
+  public enum Way: Sendable {
+    case command(String)
+    case advice(String)
   }
 
   public let name: String
   let place: Place
-  public let command: String
+  public let way: Way
+
+  init(name: String, place: Place, command: String) {
+    self.init(name: name, place: place, way: .command(command))
+  }
+
+  init(name: String, place: Place, way: Way) {
+    self.name = name
+    self.place = place
+    self.way = way
+  }
 }
 
 public enum Catalog {
-  public static let items: [CatalogItem] = packageCaches + xcode + apps + review
+  public static let items: [CatalogItem] = packageCaches + xcode + devices + apps + review
 
   static let packageCaches: [CatalogItem] = [
     CatalogItem(
@@ -90,6 +107,15 @@ public enum Catalog {
       comesBack: "Homebrew downloads formulae again"),
   ]
 
+  static let devices: [CatalogItem] = [
+    CatalogItem(
+      "iphone-updates", "iPhone and iPad updates",
+      paths: [
+        "Library/iTunes/iPhone Software Updates", "Library/iTunes/iPad Software Updates",
+      ],
+      comesBack: "Finder downloads an update again when a device needs it")
+  ]
+
   static let xcode: [CatalogItem] = [
     CatalogItem(
       "xcode-derived-data", "Xcode build data", paths: ["Library/Developer/Xcode/DerivedData"],
@@ -129,6 +155,10 @@ public enum Catalog {
   ]
 
   static let review: [CatalogItem] = [
+    CatalogItem(
+      "wallpaper-videos", "Moving wallpapers", tier: .review,
+      paths: ["Library/Application Support/com.apple.wallpaper/aerials/videos"],
+      comesBack: "macOS downloads a video again when you choose it as wallpaper"),
     CatalogItem(
       "playwright", "Playwright browsers", tier: .review, paths: ["Library/Caches/ms-playwright"],
       comesBack: "you run `npx playwright install` in each project"),
@@ -172,6 +202,21 @@ public enum Catalog {
     OwnerCommand(
       name: "Unused Docker images and containers", place: .app("com.docker.docker"),
       command: "docker system prune --all"),
+    OwnerCommand(
+      name: "iPhone and iPad simulator systems, unused for a month",
+      place: .system(
+        folder: "/System/Library/AssetsV2",
+        prefix: "com_apple_MobileAsset_iOSSimulatorRuntime"),
+      command: "xcrun simctl runtime delete --notUsedSinceDays 30"),
+    OwnerCommand(
+      name: "Installers of macOS",
+      place: .system(folder: "/Applications", prefix: "Install macOS"),
+      way: .advice("Move them from the Applications folder to the Trash.")),
+    OwnerCommand(
+      name: "Apple Intelligence models",
+      place: .system(
+        folder: "/System/Library/AssetsV2", prefix: "com_apple_MobileAsset_UAF_FM_"),
+      way: .advice("macOS has no button that removes them.")),
   ]
 
   /// Electron apps keep these rebuildable folders beside settings and logins.

@@ -50,6 +50,7 @@ enum Page: String, CaseIterable, Identifiable {
   case projects = "Projects"
   case spotlight = "Spotlight"
   case startup = "Startup"
+  case system = "System"
   case display = "Display"
 
   var id: Self { self }
@@ -61,6 +62,7 @@ enum Page: String, CaseIterable, Identifiable {
     case .projects: "hammer"
     case .spotlight: "magnifyingglass"
     case .startup: "power"
+    case .system: "gearshape"
     case .display: "display.2"
     }
   }
@@ -86,6 +88,7 @@ struct MainView: View {
         case .projects: ProjectsView(model: model)
         case .spotlight: SpotlightView(model: model)
         case .startup: StartupView(model: model)
+        case .system: SystemPage(settings: SystemSettings(home: model.engine.home))
         case .display: DisplayPage(display: display, loginStart: loginStart)
         }
       }
@@ -122,7 +125,7 @@ struct MainView: View {
 
   private func badge(for page: Page) -> Int {
     switch page {
-    case .overview, .projects, .display: 0
+    case .overview, .projects, .system, .display: 0
     case .cleanup: model.recommended.count
     case .spotlight: model.suggested.count
     case .startup: model.startupToReview.count

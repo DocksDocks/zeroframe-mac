@@ -44,8 +44,21 @@ public struct Scanner: Sendable {
       case .app(let bundleID):
         let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         return app == nil ? nil : (command, nil)
+      case .system(let folder, let prefix):
+        let bytes = Self.bytes(in: URL(fileURLWithPath: folder), prefix: prefix)
+        return bytes >= Self.smallestSystemData ? (command, bytes) : nil
       }
     }
+  }
+
+  /// macOS keeps small leftovers of data that is gone.
+  private static let smallestSystemData: Int64 = 50_000_000
+
+  static func bytes(in folder: URL, prefix: String) -> Int64 {
+    let entries = try? FileManager.default.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: nil)
+    return (entries ?? []).filter { $0.lastPathComponent.hasPrefix(prefix) }
+      .reduce(0) { $0 + FolderSize.bytes(of: $1) }
   }
 
   private func finding(for item: CatalogItem, open: [OpenFile]) -> Finding? {

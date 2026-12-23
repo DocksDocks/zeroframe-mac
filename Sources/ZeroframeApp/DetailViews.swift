@@ -11,7 +11,7 @@ struct CleanupView: View {
         section("Caches that come back by themselves", findings.filter { $0.item.tier == .safe })
         section("Needs your decision", findings.filter { $0.item.tier == .review })
         if !model.ownerCommands.isEmpty {
-          Section("Only the owner may clean these") {
+          Section("You remove these yourself") {
             ForEach(model.ownerCommands, id: \.command.name) { command, bytes in
               OwnerRow(command: command, bytes: bytes)
             }
@@ -92,16 +92,21 @@ private struct OwnerRow: View {
 
   var body: some View {
     HStack {
-      Row(
-        title: command.name, detail: "Run this command in the Terminal: \(command.command)",
-        value: bytes?.bytes ?? "")
-      Button("Copy Command", systemImage: "doc.on.doc") {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(command.command, forType: .string)
+      switch command.way {
+      case .command(let text):
+        Row(
+          title: command.name, detail: "Run this command in the Terminal: \(text)",
+          value: bytes?.bytes ?? "")
+        Button("Copy Command", systemImage: "doc.on.doc") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(text, forType: .string)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .help("Copy the command")
+      case .advice(let text):
+        Row(title: command.name, detail: text, value: bytes?.bytes ?? "")
       }
-      .labelStyle(.iconOnly)
-      .buttonStyle(.borderless)
-      .help("Copy the command")
     }
   }
 }

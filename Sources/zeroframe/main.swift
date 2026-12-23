@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import ZeroframeKit
 
-let version = "0.5.0"
+let version = "0.6.0"
 let help = """
   zeroframe \(version): careful cleanup for macOS
 
@@ -24,6 +24,8 @@ let help = """
         --yes                         Do not ask
     zeroframe include <folder ...>    Let Spotlight search the folders again
     zeroframe startup                 Show what starts by itself and who made it
+    zeroframe system                  Show macOS settings and what its services cost
+    zeroframe system <name> on|off    Change a setting; off brings your former value back
     zeroframe display                 Show the displays
     zeroframe display on              Turn the built-in display on, and keep it on
 
@@ -74,11 +76,14 @@ func scan() {
   }
   let commands = scanner.ownerCommands()
   if !commands.isEmpty {
-    print("\nOnly the owner may clean these; run its command yourself\n")
+    print("\nZeroframe does not remove these; the way to do it yourself is below each name\n")
     for (command, bytes) in commands {
-      print(
-        rightColumn(bytes.map(size) ?? "", sizeWidth), column(command.command, nameWidth * 2),
-        command.name)
+      let way =
+        switch command.way {
+        case .command(let text), .advice(let text): text
+        }
+      print(rightColumn(bytes.map(size) ?? "", sizeWidth), command.name)
+      print(String(repeating: " ", count: sizeWidth), "  " + way)
     }
   }
   let total = safe.filter { $0.refusal == nil }.reduce(0) { $0 + $1.bytes }
@@ -219,6 +224,34 @@ func startup() {
   print("\nCHECK means that a person should look. It does not mean that the item is harmful.")
 }
 
+func showSystem() {
+  let settings = SystemSettings(home: home)
+  for group in SystemSetting.Group.allCases {
+    print("\(group.rawValue)\n")
+    for setting in SystemSettings.all where setting.group == group {
+      print(
+        column(settings.isOn(setting) ? "on" : "off", sizeWidth), column(setting.id, nameWidth),
+        setting.name)
+    }
+    print("")
+  }
+  print("Services of macOS since the last start: processor time, memory\n")
+  for cost in BackgroundReport().costs() {
+    let time = Duration.seconds(cost.processorTime)
+      .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow))
+    print(
+      rightColumn(time, sizeWidth), rightColumn(size(cost.memory), sizeWidth), " ",
+      cost.topic.name)
+  }
+}
+
+func changeSystem(id: String, isOn: Bool) throws {
+  guard let setting = SystemSettings.all.first(where: { $0.id == id }) else { return }
+  try SystemSettings(home: home).set(setting, on: isOn)
+  print("\(isOn ? "On" : "Off"): \(setting.name)")
+  if let note = setting.start.note { print(note) }
+}
+
 @MainActor
 func display(rescue: Bool) {
   let controller = DisplayController(home: home)
@@ -252,6 +285,8 @@ do {
   case .include(let folders): setExclusion(of: folders.map(folder), excluded: false)
   case .startup: startup()
   case .display(let rescue): display(rescue: rescue)
+  case .system: showSystem()
+  case .changeSystem(let id, let isOn): try changeSystem(id: id, isOn: isOn)
   case .help: print(help)
   case .version: print(version)
   }

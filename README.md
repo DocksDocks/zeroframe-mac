@@ -3,7 +3,8 @@
 Careful cleanup for macOS, as an app and as a command. It checks your Mac when it opens,
 recommends what to change, and does it when you select the button. You can undo each change.
 
-It also controls your displays from the menu bar: see [Zeroframe Display](#zeroframe-display).
+It also makes [macOS calmer and faster](#system), and it controls your displays from the menu bar with
+[Zeroframe Display](#zeroframe-display).
 
 It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) for Windows 11.
 
@@ -18,6 +19,8 @@ It is the Mac sibling of [Zeroframe](https://github.com/DocksDocks/zeroframe) fo
 - **It cleans only known folders** in your home folder: the caches in
   [`Catalog.swift`](Sources/ZeroframeKit/Catalog.swift), and build folders of your projects that match a
   rule in [`Projects.swift`](Sources/ZeroframeKit/Projects.swift).
+- **It remembers your settings.** Before it changes a setting of macOS, it saves your former value. Off
+  brings exactly this value back.
 - **It leaves alone what you want to keep.** Right-click a row and select **Always Keep**.
 - **It skips a folder** that belongs to another user, is on another disk, or goes through a symbolic
   link. It also skips a folder while a program runs from it, works in it, or has a file open in it.
@@ -43,7 +46,8 @@ The script builds the app, puts it into your Applications folder, and opens it. 
 `git pull` and then the script again. To only try the app, run `scripts/build-app.sh` and open
 `build/Zeroframe.app`.
 
-To remove the app, turn **Zeroframe Display** off, quit the app, and move it to the Trash.
+To remove the app, turn **Zeroframe Display** and the switches of the **System** page off. Then quit the
+app and move it to the Trash.
 
 ## The app
 
@@ -54,6 +58,7 @@ To remove the app, turn **Zeroframe Display** off, quit the app, and move it to 
 | Projects | Shows build folders of your projects. Selects all that you did not change for a week, a month, or longer |
 | Spotlight | Excludes folders from the Spotlight index. **Search Again** undoes it |
 | Startup | Shows what starts by itself and who signed it. **Mark as Known** hides what you trust |
+| System | Switches for a faster, calmer, and more private macOS. Shows what the services of macOS cost |
 | Display | Turns the built-in display off while you use an external one, and lowers the resolution for games |
 
 ## Commands
@@ -74,6 +79,8 @@ To remove the app, turn **Zeroframe Display** off, quit the app, and move it to 
 | `zeroframe exclude` | Excludes the developer folders, or the folders that you name, from Spotlight | A setting |
 | `zeroframe include ~/projects` | Lets Spotlight search a folder again | A setting |
 | `zeroframe startup` | Shows what starts by itself and who signed it | Nothing |
+| `zeroframe system` | Shows the settings of macOS, and what its services cost | Nothing |
+| `zeroframe system widgets on` | Changes a setting. `off` brings your former value back | A setting |
 | `zeroframe display` | Shows the displays | Nothing |
 | `zeroframe display on` | Turns the built-in display on, and keeps it on | A setting |
 
@@ -87,10 +94,13 @@ command). macOS then asks for your permission.
   - Packages and builds: npm, Bun, Yarn, pip, CocoaPods, Gradle, Cargo, Go, Swift, Composer, Electron,
     Homebrew, and Xcode.
   - Apps: Chrome, Edge, Brave, Firefox, Arc, Spotify, Discord, Slack, and Visual Studio Code.
-- **Only when you name it:** AI models, Playwright and Puppeteer browsers, Android emulators, and Xcode
-  archives. Some of this data does not come back, and `scan` tells you which.
-- **Never:** data of uv, pnpm, npx, Go modules, Cypress, Docker, and simulators. Their own tools must
-  clean it. `scan` shows the command for you to run.
+  - Devices: updates that Finder downloaded for an iPhone or iPad.
+- **Only when you name it:** AI models, Playwright and Puppeteer browsers, Android emulators, Xcode
+  archives, and the videos of moving wallpapers. Some of this data does not come back, and `scan` tells
+  you which.
+- **Never:** data of uv, pnpm, npx, Go modules, Cypress, Docker, and simulators, installers of macOS, and
+  the models of Apple Intelligence. `scan` shows their size, and the command or the way to remove them.
+  Simulator systems are often the largest part: on one Mac, they used 34 GB, and nobody needed them.
 
 The space becomes free when you empty the Trash.
 
@@ -129,6 +139,24 @@ get this mark, for example programs that you compiled yourself.
 If you know an item, select **Mark as Known** in the app. The mark covers only the version that you
 saw. If the item, its program, or a script that it names changes, the item needs a look again. This
 also happens after an update of the program. The mark does not cover other files inside an app.
+
+### System
+
+![The System page of Zeroframe](docs/system.png)
+
+The switches change only settings that belong to your user, so they need no password. All of them are
+settings that the programs of macOS 26 know. Some of them are not in System Settings.
+
+The page also shows what the services of macOS really used since the last start, for example Siri,
+predictions, or the analysis of your photos. On the Mac of the developer, all of them together used 2 % of
+one processor core and 0.6 GB of memory.
+
+**Zeroframe does not stop these services by force.** With System Integrity Protection, macOS turns
+them on again at each restart, and starts many of them again within seconds. Other tools use a permanent
+administrator service against that, or turn this protection off. We think that this costs more than it
+gives. If you want it anyway, read [mac-os-debloat](https://github.com/OleksandrKrupko/mac-os-debloat),
+which explains the effects well. [RemoveMacAI](https://github.com/omlahore/RemoveMacAI) can remove the
+models of Apple Intelligence. We learned from both projects, but we did not check their code.
 
 ### Zeroframe Display
 
